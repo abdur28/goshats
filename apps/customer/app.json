@@ -2,7 +2,7 @@
   "expo": {
     "name": "GO SHATS",
     "slug": "goshats",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/icons/icon.png",
     "scheme": "goshats",
@@ -55,7 +55,8 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow GO SHATS to use your location to find nearby riders and track deliveries."
+          "locationWhenInUsePermission": "GO SHATS uses your location to show nearby riders and delivery services on the map. For example, your current position is used to calculate pickup distances and estimated delivery times.",
+          "locationAlwaysAndWhenInUsePermission": "GO SHATS uses your location in the background to provide real-time delivery tracking updates. For example, your rider can see your position to navigate to your delivery address, even when the app is not in the foreground."
         }
       ],
       [
