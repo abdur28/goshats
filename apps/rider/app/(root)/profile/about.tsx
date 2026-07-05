@@ -19,19 +19,19 @@ const LINKS = [
     icon: <DocumentText size={22} color="#006B3F" variant="TwoTone" />,
     title: "Terms of Service",
     subtitle: "Read our rules for riders",
-    url: "https://goshats.com/terms",
+    url: "https://goshats.vercel.app/terms",
   },
   {
     icon: <InfoCircle size={22} color="#006B3F" variant="TwoTone" />,
     title: "Privacy Policy",
     subtitle: "How we handle your data",
-    url: "https://goshats.com/privacy",
+    url: "https://goshats.vercel.app/privacy",
   },
   {
     icon: <Global size={22} color="#006B3F" variant="TwoTone" />,
     title: "Website",
-    subtitle: "goshats.com",
-    url: "https://goshats.com",
+    subtitle: "goshats.vercel.app",
+    url: "https://goshats.vercel.app",
   },
 ];
 

@@ -12,6 +12,7 @@ import { Controller, useForm } from "react-hook-form";
 import {
   Dimensions,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -404,11 +405,21 @@ export default function RegisterScreen() {
 
             <Text className="text-xs leading-[18px] font-sans text-gray-400 text-center mt-4">
               By applying you agree to our{" "}
-              <Text className="font-sans-medium text-gray-700 underline">
+              <Text
+                onPress={() =>
+                  Linking.openURL("https://goshats.vercel.app/terms")
+                }
+                className="font-sans-medium text-gray-700 underline"
+              >
                 Terms of Use
               </Text>{" "}
               and{" "}
-              <Text className="font-sans-medium text-gray-700 underline">
+              <Text
+                onPress={() =>
+                  Linking.openURL("https://goshats.vercel.app/privacy")
+                }
+                className="font-sans-medium text-gray-700 underline"
+              >
                 Privacy Policy
               </Text>
             </Text>

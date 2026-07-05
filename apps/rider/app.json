@@ -2,7 +2,7 @@
   "expo": {
     "name": "GO SHATS Rider",
     "slug": "goshats-rider",
-    "version": "1.1.0",
+    "version": "1.1.2",
     "orientation": "portrait",
     "icon": "./assets/icons/icon.png",
     "scheme": "goshats-rider",
@@ -74,13 +74,15 @@
           "photosPermission": "Allow GO SHATS Rider to access your photo library to update your profile picture."
         }
       ],
-      ["expo-document-picker", {}],
+      [
+        "expo-document-picker",
+        {}
+      ],
       "react-native-maps",
       "expo-apple-authentication",
       "@react-native-google-signin/google-signin",
       "expo-font",
-      "expo-image",
-      "expo-web-browser"
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,

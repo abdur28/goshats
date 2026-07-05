@@ -2,7 +2,7 @@
   "expo": {
     "name": "GO SHATS",
     "slug": "goshats",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "orientation": "portrait",
     "icon": "./assets/icons/icon.png",
     "scheme": "goshats",
@@ -76,8 +76,7 @@
       "expo-apple-authentication",
       "@react-native-google-signin/google-signin",
       "expo-font",
-      "expo-image",
-      "expo-web-browser"
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,

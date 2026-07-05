@@ -275,7 +275,7 @@ export default function PendingApprovalScreen() {
             }}
           >
             {isSuspended ? (
-              "Email us at support@goshats.com"
+              "Email us at Goshatlogistics@gmail.com"
             ) : (
               <>
                 {"We'll notify you at "}

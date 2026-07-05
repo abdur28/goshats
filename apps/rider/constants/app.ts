@@ -42,8 +42,8 @@ export const LOCATION_BROADCAST_INTERVAL = 5000;
 // the app alive in background longer than we want.
 export const INACTIVITY_OFFLINE_MS = 30 * 60 * 1000;
 
-export const SUPPORT_EMAIL = "riders@goshats.com";
-export const SUPPORT_PHONE = "+2348000000000"; // TODO: replace with real support number before launch
-export const SUPPORT_PHONE_DISPLAY = "0800 000 0000";
+export const SUPPORT_EMAIL = "Goshatlogistics@gmail.com";
+export const SUPPORT_PHONE = "+2348139781449";
+export const SUPPORT_PHONE_DISPLAY = "0813 978 1449";
 
 export const COMPANY_NAME = "GoShats";

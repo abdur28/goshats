@@ -19,6 +19,7 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
+  Linking,
   Platform,
   Pressable,
   Text,
@@ -288,7 +289,7 @@ export default function WelcomeScreen() {
             <View className="bg-red-50 border border-red-100 rounded-2xl px-5 py-3.5 flex-row items-center gap-2">
               <Ionicons name="ban-outline" size={16} color="#EF4444" />
               <Text className="text-sm font-sans text-danger flex-1">
-                Your account has been suspended. Please contact support at support@goshats.com for assistance.
+                Your account has been suspended. Please contact support at Goshatlogistics@gmail.com for assistance.
               </Text>
             </View>
           ) : null}
@@ -356,11 +357,19 @@ export default function WelcomeScreen() {
           {/* Terms */}
           <Text className="text-xs leading-[18px] text-gray-400 font-sans text-center mt-1">
             By signing in you agree to our{" "}
-            <Text className="font-sans-medium text-gray-700 underline">
+            <Text
+              onPress={() => Linking.openURL("https://goshats.vercel.app/terms")}
+              className="font-sans-medium text-gray-700 underline"
+            >
               Terms of Use
             </Text>{" "}
             and{" "}
-            <Text className="font-sans-medium text-gray-700 underline">
+            <Text
+              onPress={() =>
+                Linking.openURL("https://goshats.vercel.app/privacy")
+              }
+              className="font-sans-medium text-gray-700 underline"
+            >
               Privacy Policy
             </Text>
           </Text>

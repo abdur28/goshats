@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { useRouter } from "expo-router";
 import React, { useEffect } from "react";
-import { Dimensions, Pressable, Text, View } from "react-native";
+import { Dimensions, Linking, Pressable, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -140,11 +140,19 @@ export default function WelcomeScreen() {
           {/* Terms */}
           <Text className="text-xs leading-[18px] text-gray-400 font-sans text-center mt-1">
             By continuing you agree to our{" "}
-            <Text className="font-sans-medium text-gray-700 underline">
+            <Text
+              onPress={() => Linking.openURL("https://goshats.vercel.app/terms")}
+              className="font-sans-medium text-gray-700 underline"
+            >
               Terms of Use
             </Text>{" "}
             and{" "}
-            <Text className="font-sans-medium text-gray-700 underline">
+            <Text
+              onPress={() =>
+                Linking.openURL("https://goshats.vercel.app/privacy")
+              }
+              className="font-sans-medium text-gray-700 underline"
+            >
               Privacy Policy
             </Text>
           </Text>

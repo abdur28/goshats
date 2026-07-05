@@ -127,7 +127,7 @@ export default function HelpScreen() {
         </Text>
         <View className="mx-6 gap-2">
           <Pressable
-            onPress={() => Linking.openURL("mailto:support@goshats.com")}
+            onPress={() => Linking.openURL("mailto:Goshatlogistics@gmail.com")}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">
@@ -138,13 +138,13 @@ export default function HelpScreen() {
                 Email Support
               </Text>
               <Text className="font-sans text-sm text-gray-500">
-                support@goshats.com
+                Goshatlogistics@gmail.com
               </Text>
             </View>
           </Pressable>
 
           <Pressable
-            onPress={() => Linking.openURL("tel:+2340000000000")}
+            onPress={() => Linking.openURL("tel:+2348139781449")}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">
@@ -161,7 +161,7 @@ export default function HelpScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => Linking.openURL("https://goshats.com/help")}
+            onPress={() => Linking.openURL("https://goshats.vercel.app/contact")}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">
@@ -172,7 +172,7 @@ export default function HelpScreen() {
                 Full FAQ
               </Text>
               <Text className="font-sans text-sm text-gray-500">
-                goshats.com/help
+                goshats.vercel.app/contact
               </Text>
             </View>
           </Pressable>
