@@ -135,7 +135,9 @@ export default function TrackingScreen() {
 
     if (!createdTime) return;
 
-    let timer: NodeJS.Timeout;
+    // `NodeJS.Timeout` is not available in React Native's type environment
+    // (no @types/node). Infer it from setTimeout instead.
+    let timer: ReturnType<typeof setTimeout>;
 
     const checkTime = async () => {
       const elapsed = Date.now() - createdTime;

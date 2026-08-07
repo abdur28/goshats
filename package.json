@@ -15,14 +15,14 @@
   },
   "packageManager": "pnpm@10.0.0",
   "pnpm": {
-    "overrides": {
-      "react-native": "0.83.10",
-      "@expo/metro-runtime": "^55.0.12"
-    },
     "onlyBuiltDependencies": [
       "@firebase/util",
       "protobufjs",
       "unrs-resolver"
-    ]
+    ],
+    "overrides": {
+      "react": "19.2.3",
+      "react-native-safe-area-context": "5.7.0"
+    }
   }
 }

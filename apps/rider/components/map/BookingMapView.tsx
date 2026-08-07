@@ -41,7 +41,7 @@ export default function BookingMapView({
       <MapView
         ref={mapRef}
         provider={PROVIDER_GOOGLE}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
         initialRegion={{
           latitude: (pickup.latitude + dropoff.latitude) / 2,
           longitude: (pickup.longitude + dropoff.longitude) / 2,

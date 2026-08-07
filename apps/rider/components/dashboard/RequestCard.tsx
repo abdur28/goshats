@@ -78,7 +78,7 @@ export function RequestCard({ order, onAccept, onReject, onPress }: RequestCardP
           <MapView
             ref={mapRef}
             provider={PROVIDER_GOOGLE}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             initialRegion={{
               latitude: (pickupLat + dropoffLat) / 2,
               longitude: (pickupLng + dropoffLng) / 2,
