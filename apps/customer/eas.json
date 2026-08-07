@@ -7,15 +7,24 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "channel": "development"
+      "channel": "development",
+      "env": {
+        "RCT_USE_PREBUILT_RNCORE": "0"
+      }
     },
     "preview": {
       "distribution": "internal",
-      "channel": "preview"
+      "channel": "preview",
+      "env": {
+        "RCT_USE_PREBUILT_RNCORE": "0"
+      }
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "env": {
+        "RCT_USE_PREBUILT_RNCORE": "0"
+      }
     }
   },
   "submit": {
