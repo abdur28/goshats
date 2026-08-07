@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@expo/metro-runtime": "~55.0.12",
     "@expo/vector-icons": "^15.0.3",
     "@goshats/firebase": "workspace:*",
     "@goshats/types": "workspace:*",
