@@ -6,7 +6,9 @@ const projectRoot = __dirname;
 const monorepoRoot = path.resolve(projectRoot, "../..");
 
 const config = getDefaultConfig(projectRoot);
-config.watchFolders = [monorepoRoot];
+// Append rather than replace — overwriting drops Expo's own default watch
+// folders, which can break module resolution in a monorepo.
+config.watchFolders = [...(config.watchFolders ?? []), monorepoRoot];
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
   path.resolve(monorepoRoot, "node_modules"),
