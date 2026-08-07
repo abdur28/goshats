@@ -1,34 +1,52 @@
-import { db } from "@goshats/firebase";
-import { doc, setDoc, getDoc, Timestamp } from "firebase/firestore";
+/**
+ * Email OTP client.
+ *
+ * The code is generated, stored and verified entirely on the server. This file
+ * used to generate the OTP with Math.random(), write it to a world-readable
+ * `otps/{email}` document and compare it locally — so any client could read
+ * another user's code, and a modified client could skip verification outright.
+ * Nothing here ever sees the code now.
+ */
 
-const OTP_EXPIRY_MINUTES = 15;
+export type OtpFailureReason =
+  | "not_found"
+  | "invalid"
+  | "expired"
+  | "already_used"
+  | "too_many_attempts"
+  | "server_error";
 
-export function generateOTP(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
-
-export async function storeOTP(email: string, otp: string): Promise<void> {
-  const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
-  await setDoc(doc(db, "otps", email.toLowerCase()), {
-    email: email.toLowerCase(),
-    otp,
-    expiresAt: Timestamp.fromDate(expiresAt),
-    createdAt: Timestamp.now(),
-    verified: false,
+/** Ask the backend to issue and email a fresh code. */
+export async function requestOTP(email: string): Promise<void> {
+  const res = await fetch("/api/send-otp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email.toLowerCase().trim() }),
   });
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || "send_failed");
+  }
 }
 
+/** Verify a code. The comparison happens server-side. */
 export async function verifyOTP(
   email: string,
   code: string
-): Promise<{ valid: boolean; reason?: "not_found" | "invalid" | "expired" | "already_used" }> {
-  const snap = await getDoc(doc(db, "otps", email.toLowerCase()));
-  if (!snap.exists()) return { valid: false, reason: "not_found" };
+): Promise<{ valid: boolean; reason?: OtpFailureReason }> {
+  try {
+    const res = await fetch("/api/verify-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.toLowerCase().trim(), otp: code }),
+    });
 
-  const data = snap.data();
-  if (data.verified) return { valid: false, reason: "already_used" };
-  if (data.otp !== code) return { valid: false, reason: "invalid" };
-  if (new Date() > (data.expiresAt.toDate() as Date)) return { valid: false, reason: "expired" };
+    const data = await res.json().catch(() => ({}));
 
-  return { valid: true };
+    if (data?.valid === true) return { valid: true };
+    return { valid: false, reason: (data?.reason as OtpFailureReason) ?? "server_error" };
+  } catch {
+    return { valid: false, reason: "server_error" };
+  }
 }

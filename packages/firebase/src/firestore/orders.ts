@@ -168,6 +168,26 @@ export async function cancelOrder(
   await updateOrderStatus(orderId, "cancelled", reason);
 }
 
+/**
+ * Recover from a declined charge-on-accept.
+ *
+ * Picking a different card re-triggers chargeOnAccept; switching to cash clears
+ * the failed state server-side. Only permitted by the rules while
+ * paymentStatus is "failed" — paymentStatus itself stays server-owned, so this
+ * cannot be used to mark an order paid.
+ */
+export async function updateOrderPaymentMethod(
+  orderId: string,
+  paymentMethod: "cash" | "card",
+  paymentMethodId: string | null
+): Promise<void> {
+  await updateDoc(doc(db, "orders", orderId), {
+    paymentMethod,
+    paymentMethodId,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function setOrderCustomerRating(
   orderId: string,
   ratingId: string

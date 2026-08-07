@@ -1,4 +1,4 @@
-import { generateOTP, storeOTP, verifyOTP } from "@/lib/otp";
+import { requestOTP, verifyOTP } from "@/lib/otp";
 import { Ionicons } from "@expo/vector-icons";
 import { createUser, registerWithEmail } from "@goshats/firebase";
 import { registerSchema } from "@goshats/types";
@@ -106,14 +106,9 @@ export default function RegisterScreen() {
     setLoading(true);
     setFirebaseError("");
     try {
-      const otp = generateOTP();
-      await storeOTP(data.email, otp);
-      const res = await fetch("/api/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: data.email, otp }),
-      });
-      if (!res.ok) throw new Error("send_failed");
+      // The backend generates, stores and emails the code — the app never
+      // holds it.
+      await requestOTP(data.email);
       setPendingData(data);
       setOtpDigits(["", "", "", "", "", ""]);
       setResendCooldown(60);
@@ -145,13 +140,7 @@ export default function RegisterScreen() {
     if (!pendingData || resendCooldown > 0) return;
     setFirebaseError("");
     try {
-      const otp = generateOTP();
-      await storeOTP(pendingData.email, otp);
-      await fetch(`/api/send-otp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: pendingData.email, otp }),
-      });
+      await requestOTP(pendingData.email);
       setOtpDigits(["", "", "", "", "", ""]);
       setResendCooldown(60);
       otpRefs[0].current?.focus();

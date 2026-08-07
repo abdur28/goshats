@@ -93,6 +93,11 @@ export function ActiveDeliveryCard({
   const actionLabel = ACTION_LABELS[order.status];
   const nextStatus = NEXT_STATUS[order.status];
 
+  // Card orders are charged when the rider accepts. A decline parks the order
+  // at paymentStatus "failed" until the customer picks another card or cash.
+  const paymentUnresolved =
+    order.paymentMethod === "card" && order.paymentStatus === "failed";
+
   const [customer, setCustomer] = useState<User | null>(null);
 
   useEffect(() => {
@@ -272,6 +277,32 @@ export function ActiveDeliveryCard({
               </Text>
             </Pressable>
           ))}
+        </View>
+      ) : paymentUnresolved ? (
+        /* The customer's card was declined when they accepted. Do not let the
+           rider set off on a job that may not be paid — they resolve it in the
+           app (another card or cash) and this clears itself. */
+        <View
+          style={{
+            paddingVertical: 16,
+            paddingHorizontal: 16,
+            borderRadius: 20,
+            backgroundColor: "#FEF2F2",
+            borderWidth: 1,
+            borderColor: "#FECACA",
+          }}
+        >
+          <Text className="font-sans-bold text-[15px]" style={{ color: "#991B1B" }}>
+            Awaiting payment
+          </Text>
+          <Text
+            className="font-sans text-[13px] mt-1"
+            style={{ color: "#B91C1C" }}
+          >
+            The customer&apos;s card was declined. Don&apos;t set off yet — they&apos;re
+            choosing another card or switching to cash. You can cancel if you&apos;d
+            rather not wait.
+          </Text>
         </View>
       ) : (
         actionLabel &&

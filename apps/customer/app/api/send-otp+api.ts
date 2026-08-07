@@ -1,11 +1,17 @@
+/**
+ * Proxies an OTP request to the admin backend, which generates, stores and
+ * emails the code. The app no longer creates or sees the OTP — it used to
+ * generate one, write it to Firestore and pass it through here, which meant the
+ * caller already knew the secret it was about to be tested on.
+ */
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { email, otp } = body;
+    const { email } = body;
 
-    if (!email || !otp) {
+    if (!email) {
       return Response.json(
-        { success: false, error: "Email and OTP are required" },
+        { success: false, error: "Email is required" },
         { status: 400 }
       );
     }
@@ -27,7 +33,7 @@ export async function POST(request: Request) {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
       },
-      body: JSON.stringify({ email, otp }),
+      body: JSON.stringify({ email }),
     });
 
     const data = await response.json();

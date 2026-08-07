@@ -150,7 +150,7 @@ export default function RidersScreen() {
             <View className="flex-row items-center mt-1 gap-2">
               <StarRating rating={rider.averageRating} size={12} />
               <Text className="font-sans text-xs text-gray-500">
-                {rider.averageRating.toFixed(1)}
+                {(rider.averageRating ?? 0).toFixed(1)}
               </Text>
               <View className="w-1 h-1 rounded-full bg-gray-300" />
               <Text className="font-sans text-xs text-gray-500">

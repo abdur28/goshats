@@ -17,7 +17,7 @@ export {
 } from "./notifications";
 
 // Payments & Payouts
-export { paystackWebhook, chargeCard, payoutOnDelivery } from "./payments";
+export { paystackWebhook, chargeCard, chargeOnAccept, payoutOnDelivery } from "./payments";
 
 // Scheduled maintenance
 export { dailyCheck } from "./daily-check";

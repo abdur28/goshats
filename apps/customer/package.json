@@ -41,6 +41,7 @@
     "expo-status-bar": "~55.0.4",
     "expo-symbols": "~55.0.5",
     "expo-system-ui": "~55.0.10",
+    "expo-updates": "~55.0.26",
     "iconsax-react-native": "^0.0.8",
     "nativewind": "^4.2.3",
     "react": "19.2.0",

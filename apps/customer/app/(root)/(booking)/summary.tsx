@@ -6,18 +6,14 @@ import PaystackPaymentModal, {
 } from "@/components/payment/PaystackPaymentModal";
 import { COLORS } from "@/constants/theme";
 import { formatDistance, formatDuration, formatNaira } from "@/lib/format";
-import { generatePaystackReference } from "@/lib/paystack";
 import { useAuthStore } from "@/store/auth-store";
 import { useBookingStore } from "@/store/booking-store";
 import {
   createOrder,
-  cancelOrder,
   getPaymentMethods,
   getPromoCode,
   getPromoUsage,
-  functions,
 } from "@goshats/firebase";
-import { httpsCallable } from "firebase/functions";
 import type { PaymentMethod } from "@goshats/types";
 import { Header } from "@goshats/ui";
 import { router } from "expo-router";
@@ -186,6 +182,7 @@ export default function SummaryScreen() {
   const createOrderWithPayment = async (paymentParams: {
     paymentMethod: "cash" | "card";
     paymentStatus: "pending" | "paid";
+    paymentMethodId: string | null;
     paystackReference: string | null;
   }) => {
     if (!user || !pickup || !dropoff || !selectedRiderId || !loadType) return;
@@ -246,99 +243,26 @@ export default function SummaryScreen() {
       await createOrderWithPayment({
         paymentMethod: "cash",
         paymentStatus: "pending",
+        paymentMethodId: null,
         paystackReference: null,
       });
       return;
     }
 
-    // Card — create the order first (pending), then charge with the real orderId.
-    // If charge fails we cancel the order so it never appears stuck.
-    if (!selectedCard || !user || !pickup || !dropoff || !selectedRiderId || !loadType) return;
-    setIsSubmitting(true);
-
-    // Step 1: create order with pending payment status
-    let pendingOrderId: string;
-    try {
-      pendingOrderId = await createOrder({
-        customerId: user.uid,
-        riderId: selectedRiderId,
-        loadType,
-        loadDescription: loadDescription || "",
-        isHighValue,
-        declaredValueKobo,
-        isMultiStop: extraStops.length > 0,
-        pickup,
-        dropoff,
-        isScheduled,
-        scheduledPickupAt: scheduledPickupAt
-          ? Timestamp.fromDate(scheduledPickupAt)
-          : null,
-        riderTier: selectedRiderTier,
-        tierMultiplier,
-        fareAmountKobo,
-        bookingFeeKobo,
-        promoDiscountKobo,
-        referralCreditsAppliedKobo: creditsApplied,
-        tipAmountKobo: 0,
-        totalAmountKobo: finalTotal,
-        promoCode: booking.promoCode,
-        paymentMethod: "card",
-        paymentStatus: "pending",
-        paystackReference: null,
-        status: "pending",
-        conditionAtPickup: null,
-        timeline: [],
-        estimatedDistanceMeters,
-        estimatedDurationSeconds,
-        actualPickupAt: null,
-        actualDeliveryAt: null,
-        hasDispute: false,
-        customerRatingId: null,
-        riderRatingId: null,
-      });
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to place order. Please try again.");
-      setIsSubmitting(false);
+    // Card — the order records WHICH card to use, but nothing is charged here.
+    // The chargeOnAccept Cloud Function charges it the moment a rider accepts,
+    // so an order nobody accepts never takes the customer's money.
+    if (!selectedCard) {
+      Alert.alert("No card selected", "Choose a card or switch to cash.");
       return;
     }
 
-    // Step 2: charge the saved card with the real orderId in metadata
-    try {
-      const reference = generatePaystackReference();
-      const chargeCardFn = httpsCallable(functions, "chargeCard");
-      const result = await chargeCardFn({
-        authorizationCode: selectedCard.paystackAuthorizationCode,
-        email: user.email ?? "",
-        amount: finalTotal,
-        reference,
-        metadata: {
-          userId: user.uid,
-          orderId: pendingOrderId,
-          saveCard: false,
-          promoCode: booking.promoCode || null,
-          referralCreditsAppliedKobo: creditsApplied || 0,
-        },
-      });
-      const data = result.data as any;
-      if (!data.status) {
-        throw new Error("Card charge failed. Please try again.");
-      }
-      // Charge succeeded — navigate to tracking. The webhook will confirm payment.
-      resetBooking();
-      router.replace({
-        pathname: "/(tracking)/[id]",
-        params: { id: pendingOrderId },
-      } as any);
-    } catch (err: any) {
-      // Charge failed — cancel the pending order so it doesn't appear stuck
-      await cancelOrder(pendingOrderId, "Payment failed").catch(() => {});
-      Alert.alert(
-        "Payment Failed",
-        err.message || "Card could not be charged.",
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
+    await createOrderWithPayment({
+      paymentMethod: "card",
+      paymentStatus: "pending",
+      paymentMethodId: selectedCard.id,
+      paystackReference: null,
+    });
   };
 
   // ─── Paystack modal success ─────────────────────────────────────────────────
@@ -349,15 +273,18 @@ export default function SummaryScreen() {
     setShowPaystackModal(false);
     if (!user) return;
 
-    // Card saving is now handled server-side via Paystack webhook.
-    // The webhook receives the authorization data and saves to
-    // users/{uid}/paymentMethods/ if saveCard metadata flag is true.
-    // We just need to create the order here.
-
+    // The ₦50 tokenisation charge succeeded; the webhook saves the card to
+    // users/{uid}/paymentMethods and credits the ₦50 back. The order is created
+    // UNPAID — chargeOnAccept bills the fare when a rider accepts.
+    //
+    // paymentMethodId is null because the card is written asynchronously by the
+    // webhook and has no id yet; chargeOnAccept falls back to the customer's
+    // primary card, which a first saved card always becomes.
     await createOrderWithPayment({
       paymentMethod: "card",
-      paymentStatus: "paid",
-      paystackReference: reference,
+      paymentStatus: "pending",
+      paymentMethodId: null,
+      paystackReference: null,
     });
   };
 
@@ -775,9 +702,12 @@ export default function SummaryScreen() {
       </View>
 
       {/* Paystack payment modal */}
+      {/* Adding a card here TOKENISES it (₦50, credited back to the wallet) —
+          exactly as the settings screen does. The fare itself is charged by
+          chargeOnAccept once a rider accepts, never at booking. */}
       <PaystackPaymentModal
         visible={showPaystackModal}
-        amount={finalTotal}
+        amount={5000}
         email={user?.email ?? ""}
         onClose={() => setShowPaystackModal(false)}
         onSuccess={handlePaystackSuccess}

@@ -79,7 +79,15 @@ export interface Order {
   // Payment
   paymentStatus: PaymentStatus;
   paymentMethod: PaymentMethodType;
+  /**
+   * Which saved card to charge when a rider accepts. Cards are charged on
+   * acceptance, not at booking — an order nobody accepts must never have taken
+   * the customer's money. Null for cash orders.
+   */
+  paymentMethodId: string | null;
   paystackReference: string | null;
+  /** Why the charge-on-accept failed, surfaced to the customer for recovery. */
+  paymentFailureReason?: string | null;
 
   // Distance & ETA
   estimatedDistanceMeters: number;

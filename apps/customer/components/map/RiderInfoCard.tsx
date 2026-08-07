@@ -83,7 +83,7 @@ export default function RiderInfoCard({
                 <View className="flex-row items-center mt-1 gap-2">
                   <StarRating rating={rider.averageRating} size={14} />
                   <Text className="font-sans text-xs text-gray-500">
-                    {rider.averageRating.toFixed(1)} ({rider.totalRatings})
+                    {(rider.averageRating ?? 0).toFixed(1)} ({rider.totalRatings ?? 0})
                   </Text>
                 </View>
               </View>

@@ -6,7 +6,12 @@ import { useRider } from "@/hooks/use-rider";
 import { formatNaira } from "@/lib/format";
 import { useAuthStore } from "@/store/auth-store";
 import { useOrderStore } from "@/store/order-store";
-import { cancelOrder } from "@goshats/firebase";
+import {
+  cancelOrder,
+  getPaymentMethods,
+  updateOrderPaymentMethod,
+} from "@goshats/firebase";
+import type { PaymentMethod } from "@goshats/types";
 import { Avatar } from "@goshats/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, Call, Message, Star1 } from "iconsax-react-native";
@@ -48,6 +53,64 @@ export default function TrackingScreen() {
   const [cancelling, setCancelling] = useState(false);
   const { clearActiveOrder } = useOrderStore();
   const { user } = useAuthStore();
+
+  // ─── Failed charge recovery ───────────────────────────────────────────────
+  // The card is charged when a rider accepts, not at booking. If it declines,
+  // the order sits at paymentStatus "failed" and the rider is told to hold —
+  // the customer resolves it here.
+  const paymentFailed = order?.paymentStatus === "failed";
+  const [savedCards, setSavedCards] = useState<PaymentMethod[]>([]);
+  const [fixingPayment, setFixingPayment] = useState(false);
+
+  useEffect(() => {
+    if (!user || !paymentFailed) return;
+    getPaymentMethods(user.uid)
+      .then(setSavedCards)
+      .catch(() => setSavedCards([]));
+  }, [user, paymentFailed]);
+
+  const applyPaymentFix = async (
+    method: "cash" | "card",
+    methodId: string | null,
+  ) => {
+    if (!order) return;
+    setFixingPayment(true);
+    try {
+      await updateOrderPaymentMethod(order.id, method, methodId);
+      Alert.alert(
+        method === "cash" ? "Switched to cash" : "Retrying payment",
+        method === "cash"
+          ? "Pay the rider in cash on delivery."
+          : "We're charging your card now.",
+      );
+    } catch {
+      Alert.alert("Error", "Could not update payment method. Try again.");
+    } finally {
+      setFixingPayment(false);
+    }
+  };
+
+  const handleFixPayment = () => {
+    const otherCards = savedCards.filter((c) => c.id !== order?.paymentMethodId);
+
+    Alert.alert(
+      "Payment failed",
+      order?.paymentFailureReason
+        ? `${order.paymentFailureReason}\n\nHow would you like to continue?`
+        : "How would you like to continue?",
+      [
+        ...otherCards.slice(0, 2).map((c) => ({
+          text: `Use card ••••${c.last4}`,
+          onPress: () => applyPaymentFix("card", c.id),
+        })),
+        {
+          text: "Pay with cash",
+          onPress: () => applyPaymentFix("cash", null),
+        },
+        { text: "Not now", style: "cancel" as const },
+      ],
+    );
+  };
 
   const isActive = ACTIVE_STATUSES.has(order?.status ?? "");
   const isDelivered = order?.status === "delivered";
@@ -337,11 +400,78 @@ export default function TrackingScreen() {
               ? `${Math.round(order.estimatedDurationSeconds / 60)} min`
               : "—"}{" "}
             ·{" "}
-            {order.paymentMethod === "card"
-              ? "Paid by card"
-              : "Cash on delivery"}
+            {order.paymentMethod === "cash"
+              ? "Cash on delivery"
+              : order.paymentStatus === "paid"
+                ? "Paid by card"
+                : order.paymentStatus === "failed"
+                  ? "Card declined"
+                  : "Card charged when a rider accepts"}
           </Text>
         </View>
+
+        {/* Failed charge — the rider has been told to hold, so make the fix
+            impossible to miss rather than relying on the push notification. */}
+        {paymentFailed && (
+          <View
+            style={{
+              backgroundColor: "#FEF2F2",
+              borderRadius: 20,
+              padding: 16,
+              marginBottom: 20,
+              borderWidth: 1,
+              borderColor: "#FECACA",
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: "PolySans-Median",
+                fontSize: 15,
+                color: "#991B1B",
+                marginBottom: 4,
+              }}
+            >
+              Payment failed
+            </Text>
+            <Text
+              style={{
+                fontFamily: "PolySans-Neutral",
+                fontSize: 13,
+                color: "#B91C1C",
+                marginBottom: 12,
+              }}
+            >
+              {order.paymentFailureReason ||
+                "We couldn't charge your card."}{" "}
+              Your rider is waiting — choose another card or pay with cash.
+            </Text>
+            <Pressable
+              onPress={handleFixPayment}
+              disabled={fixingPayment}
+              style={{
+                backgroundColor: "#DC2626",
+                borderRadius: 999,
+                paddingVertical: 12,
+                alignItems: "center",
+                opacity: fixingPayment ? 0.6 : 1,
+              }}
+            >
+              {fixingPayment ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text
+                  style={{
+                    fontFamily: "PolySans-Median",
+                    fontSize: 14,
+                    color: "#FFFFFF",
+                  }}
+                >
+                  Fix payment
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        )}
 
         {/* Rider card */}
         {rider && (

@@ -19,30 +19,35 @@ service cloud.firestore {
       );
     }
 
-    function isOrderCustomer(orderData) {
-      return isAuth() && request.auth.uid == orderData.customerId;
-    }
-
     function isOrderRider(orderData) {
       return isAuth() && request.auth.uid == orderData.riderId;
     }
 
     // ── OTPs (pre-auth email verification) ──────────────────
+    // Fully server-owned. These were previously world-readable AND
+    // world-writable so the client could compare codes locally — meaning anyone
+    // could read any address's OTP, or overwrite it. Generation and
+    // verification now happen in the admin backend via the Admin SDK, which
+    // bypasses these rules, so no client access is required at all.
     match /otps/{email} {
-      // Anyone can create/overwrite (needed before user is authenticated)
-      allow create, update: if true;
-      // Only readable to verify (client-side check before registration)
-      allow read: if true;
-      // Only admin/cloud functions should delete
-      allow delete: if false;
+      allow read, write: if false;
     }
 
     // ── Users ────────────────────────────────────────────────
     match /users/{uid} {
       // Any authenticated user can read profiles (riders need customer info, etc.)
       allow read: if isAuth();
-      allow create: if isOwner(uid);
-      allow update: if isOwner(uid);
+      // Signup may initialise the counter, but only to zero.
+      allow create: if isOwner(uid)
+        && request.resource.data.get('referralCredits', 0) == 0
+        && request.resource.data.get('walletBalanceKobo', 0) == 0
+        && !request.resource.data.keys().hasAny(['role', 'isAdmin']);
+      // Balance fields are server-owned. Previously `allow update: if isOwner(uid)`
+      // let any user set their own `referralCredits` to an arbitrary number and
+      // spend it at checkout.
+      allow update: if isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['referralCredits', 'walletBalanceKobo', 'role', 'isAdmin'].toSet());
       allow delete: if isOwner(uid);
 
       // Addresses subcollection
@@ -65,9 +70,38 @@ service cloud.firestore {
     match /riders/{uid} {
       // Customers can read rider profiles (for browsing nearby riders)
       allow read: if isAuth();
-      // Riders can create and update their own profile
-      allow create: if isOwner(uid);
-      allow update: if isOwner(uid);
+      // Earnings, approval status and tier are server-owned. `allow update: if
+      // isOwner(uid)` previously let a rider set withdrawableBalanceKobo and
+      // withdraw it, self-approve `status`, and self-promote `tier` (which
+      // multiplies the fare).
+      function riderServerFields() {
+        return [
+          'totalEarningsKobo', 'withdrawableBalanceKobo',
+          'processingPayoutsKobo', 'completedPayoutsKobo', 'pendingEarningsKobo',
+          'status', 'tier', 'totalTrips', 'averageRating', 'totalRatings',
+          'role', 'isAdmin'
+        ];
+      }
+
+      // Signup legitimately initialises the counters, so allow them at zero
+      // rather than forbidding the keys outright.
+      allow create: if isOwner(uid)
+        && request.resource.data.get('totalEarningsKobo', 0) == 0
+        && request.resource.data.get('withdrawableBalanceKobo', 0) == 0
+        && request.resource.data.get('processingPayoutsKobo', 0) == 0
+        && request.resource.data.get('completedPayoutsKobo', 0) == 0
+        && request.resource.data.get('pendingEarningsKobo', 0) == 0
+        && request.resource.data.get('totalTrips', 0) == 0
+        && request.resource.data.get('averageRating', 0) == 0
+        && request.resource.data.get('totalRatings', 0) == 0
+        && request.resource.data.get('status', 'pending') == 'pending'
+        && request.resource.data.get('tier', 'standard') == 'standard'
+        && !request.resource.data.keys().hasAny(['role', 'isAdmin']);
+
+      // Online/availability/location stay client-writable; money does not.
+      allow update: if isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(riderServerFields().toSet());
       allow delete: if isOwner(uid);
 
       // Payout bank accounts — rider owns these entirely
@@ -88,16 +122,81 @@ service cloud.firestore {
 
     // ── Orders ───────────────────────────────────────────────
     match /orders/{orderId} {
-      allow create: if isAuth() && request.resource.data.customerId == request.auth.uid;
+      // Money fields are decided by the server, never by a client. `fareAmountKobo`
+      // is what payoutOnDelivery transfers to the rider, so a writable fare is a
+      // direct withdrawal from the platform balance.
+      function moneyFields() {
+        return [
+          'fareAmountKobo', 'bookingFeeKobo', 'totalAmountKobo',
+          'paymentStatus', 'payment', 'customerId', 'createdAt'
+        ];
+      }
+      function touchedKeys() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+      function touchesNoMoney() {
+        return !touchedKeys().hasAny(moneyFields().toSet());
+      }
+
+      // The customer chooses their rider at booking time, so an order is
+      // created already addressed to a rider. It must always start unpaid and
+      // pending — only the Paystack webhook may mark it paid.
+      allow create: if isAuth()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.paymentStatus == 'pending'
+        && request.resource.data.status == 'pending';
+
+      // `.get(field, default)` throughout: a bare `resource.data.x` raises an
+      // evaluation error when the field is absent, which denies the write. On a
+      // legacy order missing `riderId` that would lock the rider out of their
+      // own delivery.
+      function orderRider() { return resource.data.get('riderId', ''); }
+      function orderCustomer() { return resource.data.get('customerId', ''); }
+      function newStatus() { return request.resource.data.get('status', ''); }
+
       allow read: if isAuth() && (
-        resource.data.customerId == request.auth.uid ||
-        resource.data.riderId == request.auth.uid
+        orderCustomer() == request.auth.uid ||
+        orderRider() == request.auth.uid
       );
-      // Rider can update status fields; customer can add tip
-      allow update: if isAuth() && (
-        resource.data.customerId == request.auth.uid ||
-        resource.data.riderId == request.auth.uid
-      );
+
+      // ── Rider: accept the order addressed to them ─────────────────────
+      // acceptOrder re-writes riderId with the same value, so it is allowed
+      // here but pinned to the rider's own uid.
+      allow update: if isAuth()
+        && orderRider() == request.auth.uid
+        && resource.data.get('status', '') == 'pending'
+        && request.resource.data.get('riderId', '') == request.auth.uid
+        && newStatus() == 'accepted'
+        && touchedKeys().hasOnly(['riderId', 'status', 'timeline', 'updatedAt']);
+
+      // ── Rider: advance delivery state ─────────────────────────────────
+      allow update: if isAuth()
+        && orderRider() == request.auth.uid
+        && touchesNoMoney()
+        && touchedKeys().hasOnly(['status', 'timeline', 'conditionAtPickup', 'updatedAt'])
+        && newStatus() in
+             ['arrived_pickup', 'picked_up', 'in_transit', 'delivered', 'cancelled'];
+
+      // ── Customer: tip, rate, cancel ───────────────────────────────────
+      allow update: if isAuth()
+        && orderCustomer() == request.auth.uid
+        && touchesNoMoney()
+        && touchedKeys().hasOnly(['tipAmountKobo', 'customerRatingId', 'status', 'timeline', 'updatedAt'])
+        // A customer may only ever move an order to cancelled.
+        && (!touchedKeys().hasAny(['status'].toSet())
+            || newStatus() == 'cancelled');
+
+      // ── Customer: recover from a failed charge ────────────────────────
+      // When chargeOnAccept declines the card the customer must be able to pick
+      // another card or fall back to cash. Deliberately narrow: only while
+      // paymentStatus is 'failed', and paymentStatus itself stays server-owned
+      // (it is in moneyFields), so this cannot be used to self-mark an order paid.
+      allow update: if isAuth()
+        && orderCustomer() == request.auth.uid
+        && resource.data.get('paymentStatus', '') == 'failed'
+        && touchesNoMoney()
+        && touchedKeys().hasOnly(['paymentMethod', 'paymentMethodId', 'updatedAt'])
+        && request.resource.data.get('paymentMethod', '') in ['cash', 'card'];
 
       // Stops
       match /stops/{stopId} {
@@ -160,6 +259,13 @@ service cloud.firestore {
     // ── Rider Payouts ────────────────────────────────────────
     match /rider_payouts/{payoutId} {
       allow read: if isAuth() && resource.data.riderId == request.auth.uid;
+    }
+
+    // ── Webhook de-duplication markers ───────────────────────
+    // Written only by the Paystack webhook via the Admin SDK. A client that
+    // could forge or delete these could replay or suppress a payment event.
+    match /processed_webhook_events/{eventKey} {
+      allow read, write: if false;
     }
 
     // ── Settings ─────────────────────────────────────────────

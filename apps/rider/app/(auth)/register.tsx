@@ -167,7 +167,13 @@ export default function RegisterScreen() {
         tier: "standard",
         totalTrips: 0,
         totalEarningsKobo: 0,
-        pendingEarningsKobo: 0,
+        // These are the fields the payout pipeline and admin actually read
+        // (see Rider in @goshats/types). `pendingEarningsKobo` was written here
+        // but referenced nowhere, while these three were never initialised and
+        // only sprang into existence on the first FieldValue.increment().
+        withdrawableBalanceKobo: 0,
+        processingPayoutsKobo: 0,
+        completedPayoutsKobo: 0,
         averageRating: 0,
         totalRatings: 0,
         fcmTokens: [],

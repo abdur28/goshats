@@ -28,11 +28,23 @@ export async function storePaymentReceipt(
       // Transaction details
       transactionId: paystackData.id || null,
       reference: paystackData.reference || additionalInfo.refundReference || null,
-      amount: paystackData.amount
-        ? paystackData.amount > 10000
-          ? paystackData.amount / 100  // Convert from kobo if large
-          : paystackData.amount
-        : paystackData.refund_amount || 0,
+      // Paystack always sends kobo, so always divide. The previous
+      // `amount > 10000 ? /100 : amount` heuristic silently recorded anything
+      // at or below ₦100 in kobo — a ₦100 payment was stored as 10000 and
+      // displayed as ₦10,000, a 100× error exactly at the boundary.
+      amount:
+        typeof paystackData.amount === "number"
+          ? paystackData.amount / 100
+          : typeof paystackData.refund_amount === "number"
+            ? paystackData.refund_amount / 100
+            : 0,
+      // Keep the raw value so a receipt can always be reconciled against Paystack.
+      amountKobo:
+        typeof paystackData.amount === "number"
+          ? paystackData.amount
+          : typeof paystackData.refund_amount === "number"
+            ? paystackData.refund_amount
+            : 0,
       currency: paystackData.currency || "NGN",
       channel: paystackData.channel || "paystack",
       status: paystackData.status || "success",

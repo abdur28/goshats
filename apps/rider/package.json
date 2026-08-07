@@ -41,6 +41,7 @@
     "expo-splash-screen": "~55.0.12",
     "expo-status-bar": "~55.0.4",
     "expo-system-ui": "~55.0.10",
+    "expo-updates": "~55.0.26",
     "geofire-common": "^6.0.0",
     "iconsax-react-native": "^0.0.8",
     "nativewind": "^4.2.3",
