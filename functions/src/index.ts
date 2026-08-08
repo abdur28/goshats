@@ -17,10 +17,10 @@ export {
 } from "./notifications";
 
 // Payments & Payouts
-export { paystackWebhook, chargeCard, chargeOnAccept, payoutOnDelivery } from "./payments";
+export { paystackWebhook, chargeCard, chargeOnAccept, payoutOnDelivery, requestWithdrawal } from "./payments";
 
 // Scheduled maintenance
-export { dailyCheck } from "./daily-check";
+export { dailyCheck, cancelStaleOrdersCheck } from "./daily-check";
 
 // Rider presence mirror (RTDB → Firestore)
 export { mirrorRiderPresence } from "./rider-presence";

@@ -1,5 +1,5 @@
 /**
- * Custom Google Maps style for GO SHATS.
+ * Custom Google Maps style for GoShats.
  * Clean, modern aesthetic — slightly muted so brand-green markers pop,
  * but with enough contrast to clearly show roads, buildings, and landmarks.
  */

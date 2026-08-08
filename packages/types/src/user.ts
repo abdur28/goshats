@@ -1,7 +1,12 @@
 import { Timestamp } from "firebase/firestore";
 
 export type UserStatus = "active" | "suspended" | "deleted";
-export type CardType = "mastercard" | "visa" | "verve";
+/**
+ * "unknown" covers cards Paystack reports with a brand we don't style — the
+ * union previously claimed only three values while the webhook wrote raw
+ * Paystack text, so consumers must handle a fallback.
+ */
+export type CardType = "mastercard" | "visa" | "verve" | "unknown";
 
 export interface User {
   uid: string;
@@ -61,6 +66,8 @@ export interface PaymentMethod {
   expiryYear: number; // e.g. 2027
   cardholderName: string;
   bank: string; // "GTBank"
+  brand: string; // raw Paystack brand, e.g. "mastercard"
+  reusable: boolean; // false cards cannot be charged again
 
   // Paystack fields
   paystackAuthorizationCode: string;

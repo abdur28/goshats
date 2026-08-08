@@ -54,7 +54,7 @@ export default function AboutScreen() {
             />
           </View>
           <Text className="font-sans-bold text-2xl text-gray-900">
-            GO SHATS
+            GoShats
           </Text>
           <Text className="font-sans text-sm text-gray-400 mt-1">
             Version {VERSION}

@@ -20,19 +20,19 @@ export const dailyCheck = onSchedule(
     logger.info("🕐 Starting daily check...");
 
     const results = await Promise.allSettled([
-      cancelStaleOrders(),
       cleanupInvalidTokens(),
       autoUpgradeRiderTiers(),
       processReferralRewards(),
+      cleanupDisputePhotos(),
     ]);
 
     // Log results
     results.forEach((result, index) => {
       const tasks = [
-        "cancelStaleOrders",
         "cleanupInvalidTokens",
         "autoUpgradeRiderTiers",
         "processReferralRewards",
+        "cleanupDisputePhotos",
       ];
       if (result.status === "fulfilled") {
         logger.info(`✅ ${tasks[index]} completed`, { result: result.value });
@@ -48,6 +48,38 @@ export const dailyCheck = onSchedule(
 );
 
 // ── Cancel Stale Orders ─────────────────────────────────────────────────────
+
+/**
+ * Backstop for orders nobody accepts.
+ *
+ * The customer's tracking screen already cancels at 30 minutes, but that timer
+ * only runs while the screen is mounted — closing the app clears it, and React
+ * Native timers are unreliable in the background. The rider app independently
+ * hides requests older than 30 minutes, so an unattended order became invisible
+ * to every rider while still sitting `pending`, and the customer saw it as live
+ * whenever they reopened the app.
+ *
+ * This used to run inside dailyCheck at 09:00, which meant a "30 minute" rule
+ * could take almost a day to apply. Its own schedule keeps the two client-side
+ * behaviours honest without waiting for the daily pass.
+ */
+export const cancelStaleOrdersCheck = onSchedule(
+  {
+    schedule: "every 15 minutes",
+    timeZone: "Africa/Lagos",
+    retryCount: 1,
+  },
+  async () => {
+    try {
+      const result = await cancelStaleOrders();
+      if (result.cancelled > 0) {
+        logger.info("✅ cancelStaleOrders completed", { result });
+      }
+    } catch (error: any) {
+      logger.error("❌ cancelStaleOrders failed", { error: error?.message });
+    }
+  }
+);
 
 /**
  * Cancel orders that have been "pending" for more than 30 minutes
@@ -198,8 +230,13 @@ async function autoUpgradeRiderTiers(): Promise<{ upgraded: number }> {
       .get();
     if (settingsDoc.exists) {
       const settings = settingsDoc.data()!;
-      ratingThreshold = settings.premiumRatingThreshold || 4.7;
-      tripsThreshold = settings.premiumTripsThreshold || 500;
+      // These read `premiumRatingThreshold` / `premiumTripsThreshold`, but the
+      // admin writes them nested under `premiumThreshold` as `minRating` /
+      // `minTrips`. The names never matched, so every configured threshold was
+      // ignored and tier upgrades always used the hardcoded defaults.
+      const threshold = (settings.premiumThreshold ?? {}) as Record<string, unknown>;
+      ratingThreshold = Number(threshold.minRating ?? 4.7);
+      tripsThreshold = Number(threshold.minTrips ?? 500);
     }
   } catch (error) {
     logger.warn("Could not load pricing settings, using defaults");
@@ -269,7 +306,9 @@ async function processReferralRewards(): Promise<{ processed: number }> {
       .get();
     if (settingsDoc.exists) {
       const settings = settingsDoc.data()!;
-      referralRewardKobo = settings.referralRewardKobo || 100000;
+      // `||` treated a configured 0 as absent, so setting the reward to zero
+      // to switch referrals off paid out the ₦1,000 default instead.
+      referralRewardKobo = Number(settings.referralRewardKobo ?? 100000);
     }
   } catch (error) {
     logger.warn("Could not load app settings, using default reward");
@@ -351,4 +390,94 @@ async function processReferralRewards(): Promise<{ processed: number }> {
 
   logger.info(`🎁 Processed ${processed} referral rewards`);
   return { processed };
+}
+
+// ── Cleanup Dispute Photos ──────────────────────────────────────────────────
+
+/** Extracts the object path from a Firebase Storage download URL. */
+function storagePathFromUrl(url: string): string | null {
+  const match = /\/o\/([^?]+)/.exec(url);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/**
+ * Deletes dispute evidence photos past settings/app.disputePhotoRetentionDays
+ * and clears the reference on the dispute.
+ *
+ * Nothing purged these before — the retention setting was editable in admin but
+ * read by no code at all, so photos accumulated in Storage forever. That is
+ * both an unbounded cost and a privacy liability, since dispute photos can show
+ * customers, addresses and packages.
+ */
+async function cleanupDisputePhotos(): Promise<{ deleted: number }> {
+  let retentionDays = 30;
+
+  try {
+    const settingsDoc = await firestore.collection("settings").doc("app").get();
+    if (settingsDoc.exists) {
+      retentionDays = Number(settingsDoc.data()!.disputePhotoRetentionDays ?? 30);
+    }
+  } catch {
+    logger.warn("Could not load app settings, using 30-day photo retention");
+  }
+
+  // 0 or a negative value means "never purge" — honour it rather than falling
+  // back to a default that would delete evidence the operator wanted kept.
+  if (!Number.isFinite(retentionDays) || retentionDays <= 0) {
+    logger.info("Dispute photo retention disabled", { retentionDays });
+    return { deleted: 0 };
+  }
+
+  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
+
+  // Disputes live at orders/{orderId}/dispute/{disputeId}, not in a top-level
+  // collection — a `collection("disputes")` query matches nothing at all.
+  // A collection-group query on `createdAt` needs its index enabled, so fail
+  // loudly rather than reporting a successful purge that deleted nothing.
+  let stale;
+  try {
+    stale = await firestore
+      .collectionGroup("dispute")
+      .where("createdAt", "<", admin.firestore.Timestamp.fromDate(cutoff))
+      .get();
+  } catch (error) {
+    logger.error(
+      "Dispute photo cleanup could not query disputes — a collection-group " +
+        "index on dispute.createdAt is probably missing",
+      error
+    );
+    return { deleted: 0 };
+  }
+
+  const bucket = admin.storage().bucket();
+  let deleted = 0;
+
+  for (const doc of stale.docs) {
+    const url = doc.data().pickupPhotoUrl as string | null | undefined;
+    if (!url) continue;
+
+    const path = storagePathFromUrl(url);
+    if (path) {
+      try {
+        await bucket.file(path).delete({ ignoreNotFound: true });
+      } catch (error) {
+        // Leave the reference intact so the next run retries this one.
+        logger.warn("Could not delete dispute photo", {
+          disputeId: doc.id,
+          path,
+          error: (error as Error).message,
+        });
+        continue;
+      }
+    }
+
+    await doc.ref.update({
+      pickupPhotoUrl: null,
+      photoDeletedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    deleted++;
+  }
+
+  logger.info("🧹 Dispute photos purged", { deleted, retentionDays });
+  return { deleted };
 }

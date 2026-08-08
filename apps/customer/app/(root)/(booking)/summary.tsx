@@ -709,6 +709,7 @@ export default function SummaryScreen() {
         visible={showPaystackModal}
         amount={5000}
         email={user?.email ?? ""}
+        metadata={{ tokenization: true, userId: user?.uid }}
         onClose={() => setShowPaystackModal(false)}
         onSuccess={handlePaystackSuccess}
       />

@@ -1,9 +1,11 @@
 import { EarningsHeroCard } from "@/components/earnings/EarningsHeroCard";
 import { COLORS } from "@/constants/theme";
 import { useEarnings } from "@/hooks/use-earnings";
+import { requestWithdrawal } from "@goshats/firebase";
 import { Skeleton } from "@goshats/ui";
 import { DocumentText, MoneySend, WalletAdd } from "iconsax-react-native";
-import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuthStore } from "@/store/auth-store";
 import { formatNaira } from "@/lib/format";
@@ -44,6 +46,28 @@ export default function EarningsScreen() {
   const { earnings, period, setPeriod, isLoading, refetch } = useEarnings();
   const riderProfile = useAuthStore((s) => s.riderProfile);
   const withdrawableKobo = riderProfile?.withdrawableBalanceKobo ?? 0;
+  const [withdrawing, setWithdrawing] = useState(false);
+
+  const handleWithdraw = async () => {
+    if (withdrawing) return;
+    setWithdrawing(true);
+    try {
+      const { amountKobo } = await requestWithdrawal();
+      Alert.alert(
+        "Withdrawal sent 💸",
+        `${formatNaira(amountKobo)} is on its way to your bank account. It usually arrives within minutes.`,
+      );
+      refetch();
+    } catch (error: any) {
+      // The callable's messages are written for riders to read.
+      Alert.alert(
+        "Withdrawal failed",
+        error?.message || "Something went wrong. Your balance is unchanged.",
+      );
+    } finally {
+      setWithdrawing(false);
+    }
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-[#F9FAFB]" edges={["top"]}>
@@ -114,11 +138,19 @@ export default function EarningsScreen() {
                 {/* Manual Withdraw Button if there are stuck funds */}
                 {withdrawableKobo > 0 && (
                   <Pressable
-                    className="mx-5 mb-8 bg-[#F9FAFB] border border-primary/20 flex-row items-center justify-center py-4 rounded-[20px]"
+                    onPress={handleWithdraw}
+                    disabled={withdrawing}
+                    className={`mx-5 mb-8 bg-[#F9FAFB] border border-primary/20 flex-row items-center justify-center py-4 rounded-[20px] ${
+                      withdrawing ? "opacity-60" : "active:opacity-70"
+                    }`}
                   >
-                    <WalletAdd size={20} color={COLORS.primary} variant="Bulk" style={{ marginRight: 8 }} />
+                    {withdrawing ? (
+                      <ActivityIndicator size="small" color={COLORS.primary} style={{ marginRight: 8 }} />
+                    ) : (
+                      <WalletAdd size={20} color={COLORS.primary} variant="Bulk" style={{ marginRight: 8 }} />
+                    )}
                     <Text className="text-primary font-sans-bold text-[15px]">
-                      Withdraw {formatNaira(withdrawableKobo)}
+                      {withdrawing ? "Sending…" : `Withdraw ${formatNaira(withdrawableKobo)}`}
                     </Text>
                   </Pressable>
                 )}

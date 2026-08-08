@@ -79,6 +79,8 @@ interface ActiveDeliveryCardProps {
   onStatusUpdate: (status: OrderStatus) => void;
   onConditionConfirm: (condition: ConditionAtPickup) => void;
   onChat: () => void;
+  /** Abandon a job whose payment never got resolved. */
+  onCancel: () => void;
 }
 
 export function ActiveDeliveryCard({
@@ -86,6 +88,7 @@ export function ActiveDeliveryCard({
   onStatusUpdate,
   onConditionConfirm,
   onChat,
+  onCancel,
 }: ActiveDeliveryCardProps) {
   const step = STATUS_STEP[order.status] ?? 0;
   const progressPct = (step / 3) * 100;
@@ -300,9 +303,25 @@ export function ActiveDeliveryCard({
             style={{ color: "#B91C1C" }}
           >
             The customer&apos;s card was declined. Don&apos;t set off yet — they&apos;re
-            choosing another card or switching to cash. You can cancel if you&apos;d
-            rather not wait.
+            choosing another card or switching to cash.
           </Text>
+
+          <Pressable
+            onPress={onCancel}
+            style={{
+              marginTop: 14,
+              paddingVertical: 12,
+              borderRadius: 14,
+              alignItems: "center",
+              backgroundColor: "#FFFFFF",
+              borderWidth: 1,
+              borderColor: "#FCA5A5",
+            }}
+          >
+            <Text className="font-sans-bold text-[14px]" style={{ color: "#B91C1C" }}>
+              Cancel this delivery
+            </Text>
+          </Pressable>
         </View>
       ) : (
         actionLabel &&

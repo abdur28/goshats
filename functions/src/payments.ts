@@ -145,6 +145,8 @@ interface RecomputedFare {
   fareAmountKobo: number;
   bookingFeeKobo: number;
   totalAmountKobo: number;
+  /** Percentage of the fare the rider keeps; the rest is commission. */
+  riderSharePercent: number;
 }
 
 async function recomputeFare(
@@ -174,11 +176,85 @@ async function recomputeFare(
 
   const bookingFeeKobo = Math.round(fare * (Number(s.bookingFeePercent ?? 0) / 100));
 
+  // Defaults to 100 rather than a commission rate: if the setting is missing,
+  // underpaying riders is the worse failure, and it shows up immediately.
+  const rawShare = Number(s.riderSharePercent ?? 100);
+  const riderSharePercent =
+    Number.isFinite(rawShare) && rawShare >= 0 && rawShare <= 100 ? rawShare : 100;
+
   return {
     fareAmountKobo: fare,
     bookingFeeKobo,
     totalAmountKobo: fare + bookingFeeKobo,
+    riderSharePercent,
   };
+}
+
+/**
+ * Re-derives the discounts an order is actually entitled to.
+ *
+ * `promoDiscountKobo` and `referralCreditsAppliedKobo` are written by the
+ * customer app at booking, and the order *create* rule only pins customerId,
+ * status and paymentStatus — every money field is client-writable at creation.
+ * Both values were then subtracted from the charge as-is, so an order created
+ * with `promoDiscountKobo: 99999999` was charged nothing and marked paid, while
+ * the rider was still paid out of the platform balance.
+ *
+ * Everything here is recomputed from server-owned data: the promo document's
+ * own terms, and the customer's actual credit balance.
+ */
+async function resolveDiscounts(
+  order: Record<string, any>,
+  subtotalKobo: number
+): Promise<{ promoDiscountKobo: number; creditsAppliedKobo: number }> {
+  const customerId = order.customerId as string | undefined;
+
+  // ── Referral credits: never more than the customer holds ────────────────
+  let creditsAppliedKobo = 0;
+  const claimedCredits = Number(order.referralCreditsAppliedKobo ?? 0);
+  if (customerId && Number.isFinite(claimedCredits) && claimedCredits > 0) {
+    const userSnap = await firestore.collection("users").doc(customerId).get();
+    const balance = Number(userSnap.data()?.referralCredits ?? 0);
+    // The app caps credits at 50% of subtotal; enforce that here too.
+    creditsAppliedKobo = Math.max(
+      0,
+      Math.min(claimedCredits, balance, Math.floor(subtotalKobo / 2))
+    );
+  }
+
+  // ── Promo: recomputed from the promo document, not the order ────────────
+  let promoDiscountKobo = 0;
+  const promoCode = order.promoCode as string | undefined;
+  if (promoCode) {
+    const promoSnap = await firestore.collection("promoCodes").doc(promoCode).get();
+    const promo = promoSnap.data();
+
+    const expiresAt = promo?.expiresAt?.toMillis?.() ?? 0;
+    const usable =
+      promoSnap.exists &&
+      promo?.isActive === true &&
+      (expiresAt === 0 || expiresAt > Date.now()) &&
+      subtotalKobo >= Number(promo?.minOrderKobo ?? 0) &&
+      (Number(promo?.usageLimit ?? 0) === 0 ||
+        Number(promo?.usedCount ?? 0) < Number(promo?.usageLimit ?? 0));
+
+    if (usable) {
+      const value = Number(promo?.discountValueKobo ?? 0);
+      const raw =
+        promo?.discountType === "percentage"
+          ? Math.round((subtotalKobo * value) / 100)
+          : value;
+      const cap = Number(promo?.maxDiscountKobo ?? 0);
+      promoDiscountKobo = Math.max(0, Math.min(raw, cap > 0 ? cap : raw, subtotalKobo));
+    } else {
+      logger.warn("Promo on order is not usable — ignoring its discount", {
+        promoCode,
+        orderId: order.id ?? null,
+      });
+    }
+  }
+
+  return { promoDiscountKobo, creditsAppliedKobo };
 }
 
 /** Number of stops beyond the first, used by the fare formula. */
@@ -192,6 +268,81 @@ async function countExtraStops(orderId: string): Promise<number> {
 }
 
 // ── Handle charge.success ────────────────────────────────────────────
+
+/**
+ * What settings/payments and the booking summary charge to tokenise a card.
+ * The amount is credited straight back to the customer's wallet, so it has to
+ * be pinned server-side rather than taken from the charge — see the guard in
+ * handleChargeSuccess.
+ */
+const TOKENIZATION_AMOUNT_KOBO = 5000;
+
+/**
+ * Paystack serialises every metadata value to a string on the round trip, so a
+ * boolean sent as `true` arrives back as "true". A strict `=== true` check
+ * silently never matches — normalise before testing.
+ */
+function metaFlag(value: unknown): boolean {
+  return value === true || value === "true";
+}
+
+/**
+ * Paystack reports `card_type` as free text — "mastercard debit", "visa card" —
+ * but PaymentMethod.type is a small union the customer app switches on to pick
+ * a card style. Storing the raw value satisfied the compiler and then rendered
+ * `undefined` at runtime, crashing the payments screen. Normalise on write so
+ * the stored value actually honours the contract.
+ */
+function normaliseCardType(
+  authorization: Record<string, any>
+): "mastercard" | "visa" | "verve" | "unknown" {
+  const raw = `${authorization.brand ?? ""} ${authorization.card_type ?? ""}`.toLowerCase();
+  if (raw.includes("master")) return "mastercard";
+  if (raw.includes("visa")) return "visa";
+  if (raw.includes("verve")) return "verve";
+  return "unknown";
+}
+
+/**
+ * Spends a customer's referral credits for an order, clamped to what they
+ * actually hold.
+ *
+ * The amount was fixed at booking time against the balance as it was then, so a
+ * bare decrement can drive the balance negative if anything else spent the
+ * credits in between — and a negative balance reads as debt the customer never
+ * incurred.
+ */
+async function spendReferralCredits(
+  userId: string,
+  requestedKobo: number,
+  orderId: string
+): Promise<void> {
+  if (!userId || !Number.isFinite(requestedKobo) || requestedKobo <= 0) return;
+
+  const spent = await firestore.runTransaction(async (tx) => {
+    const ref = firestore.collection("users").doc(userId);
+    const snap = await tx.get(ref);
+    const available = Number(snap.data()?.referralCredits ?? 0);
+    const amount = Math.min(available, requestedKobo);
+    if (amount <= 0) return 0;
+
+    tx.update(ref, {
+      referralCredits: admin.firestore.FieldValue.increment(-amount),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return amount;
+  });
+
+  if (spent > 0) {
+    logger.info("💸 Referral credits spent", { userId, orderId, spent, requestedKobo });
+  } else {
+    logger.warn("Referral credits could not be spent — balance was empty", {
+      userId,
+      orderId,
+      requestedKobo,
+    });
+  }
+}
 
 async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
   const reference = data.reference as string;
@@ -210,7 +361,33 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
   }
 
   // ── Card tokenization flow (₦50 from settings/payments) ──────────────
-  if (metadata.tokenization === true && userId) {
+  if (metaFlag(metadata.tokenization) && userId) {
+    // Both the amount and metadata.userId originate on the client, so neither
+    // can be trusted here. Unguarded, a ₦1 charge flagged as a tokenization
+    // would mint ₦50 of credit on every repeat, and any uid could be named as
+    // the beneficiary. Validate both against what Paystack itself reports.
+    if (amountKobo !== TOKENIZATION_AMOUNT_KOBO) {
+      logger.error("Tokenization amount mismatch — refusing to credit", {
+        reference,
+        userId,
+        amountKobo,
+        expected: TOKENIZATION_AMOUNT_KOBO,
+      });
+      return;
+    }
+
+    const userSnap = await firestore.collection("users").doc(userId).get();
+    const chargedEmail = String(data.customer?.email ?? "").toLowerCase();
+    const ownerEmail = String(userSnap.data()?.email ?? "").toLowerCase();
+
+    if (!userSnap.exists || !chargedEmail || ownerEmail !== chargedEmail) {
+      logger.error("Tokenization userId does not own the charged email — refusing", {
+        reference,
+        userId,
+      });
+      return;
+    }
+
     logger.info("🔐 Card tokenization charge", { userId, reference });
 
     // Save the card to user's paymentMethods subcollection
@@ -218,12 +395,13 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
       await savePaymentMethod(userId, authorization);
     }
 
-    // Credit ₦50 (5000 kobo) to user's referralCredits
+    // Credit the tokenization charge back to the user's wallet. Uses the
+    // amount Paystack reported, which the guard above pins to ₦50.
     await firestore
       .collection("users")
       .doc(userId)
       .update({
-        referralCredits: admin.firestore.FieldValue.increment(5000),
+        referralCredits: admin.firestore.FieldValue.increment(amountKobo),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
@@ -252,7 +430,7 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
       userId,
       cardLast4: authorization.last4,
       creditedToWallet: true,
-      creditAmount: 5000,
+      creditAmount: amountKobo,
     });
 
     logger.info("✅ Card saved + ₦50 credited", { userId });
@@ -297,8 +475,12 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
     }
 
     // Legitimate reductions the server can account for.
-    const promoDiscountKobo = Number(order.promoDiscountKobo ?? 0);
-    const creditsAppliedKobo = Number(order.referralCreditsAppliedKobo ?? 0);
+    // Re-derived from the promo document and the customer's real balance —
+    // the order's own values are client-written and were trusted here.
+    const { promoDiscountKobo, creditsAppliedKobo } = await resolveDiscounts(
+      { ...order, id: orderId },
+      authoritative.totalAmountKobo
+    );
     const expectedKobo = Math.max(
       0,
       authoritative.totalAmountKobo - promoDiscountKobo - creditsAppliedKobo
@@ -340,7 +522,7 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
 
     // Save card if user opted in
     if (
-      metadata.saveCard === true &&
+      metaFlag(metadata.saveCard) &&
       authorization.reusable &&
       authorization.authorization_code
     ) {
@@ -349,7 +531,18 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
     }
 
     // Handle promo code usage
-    const promoCode = metadata.promoCode as string | undefined;
+    // Stringified metadata again: an absent promo is sent as null and can come
+    // back as the literal "null", which is truthy and would aim an update at
+    // promoCodes/null on every promo-less order.
+    const rawPromo = metadata.promoCode;
+    const promoCode =
+      typeof rawPromo === "string" &&
+      rawPromo !== "" &&
+      rawPromo !== "null" &&
+      rawPromo !== "undefined"
+        ? rawPromo
+        : undefined;
+
     if (promoCode) {
       try {
         // Increment usage count
@@ -381,20 +574,11 @@ async function handleChargeSuccess(data: Record<string, any>): Promise<void> {
     }
 
     // Handle referral credits deduction (already deducted from totalAmountKobo on client)
-    const referralCreditsApplied = metadata.referralCreditsAppliedKobo as number | undefined;
-    if (referralCreditsApplied && referralCreditsApplied > 0) {
-      await firestore
-        .collection("users")
-        .doc(userId)
-        .update({
-          referralCredits: admin.firestore.FieldValue.increment(-referralCreditsApplied),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
-      logger.info("💸 Referral credits deducted", {
-        userId,
-        amount: referralCreditsApplied,
-      });
-    }
+    // Also arrives as a string. Coerce explicitly and reject anything that
+    // isn't a finite positive number — an increment(NaN) would corrupt the
+    // customer's credit balance outright.
+    const referralCreditsApplied = Number(metadata.referralCreditsAppliedKobo ?? 0);
+    await spendReferralCredits(userId, referralCreditsApplied, orderId);
 
     // Store payment receipt
     await storePaymentReceipt(orderId, data, "order", {
@@ -680,12 +864,15 @@ async function savePaymentMethod(
   try {
     const signature = authorization.signature as string;
 
-    // Check if card with same signature already exists (prevent duplicates)
+    // Check if card with same signature already exists (prevent duplicates).
+    // This queried `signature`, but the document below writes
+    // `paystackSignature` — the filter matched nothing and every save of the
+    // same card added another document.
     const existing = await firestore
       .collection("users")
       .doc(userId)
       .collection("paymentMethods")
-      .where("signature", "==", signature)
+      .where("paystackSignature", "==", signature)
       .limit(1)
       .get();
 
@@ -718,7 +905,7 @@ async function savePaymentMethod(
         paystackBin: authorization.bin || "",
         last4: authorization.last4 || "",
         bank: authorization.bank || "",
-        type: authorization.card_type || "",
+        type: normaliseCardType(authorization),
         expiryMonth: Number(authorization.exp_month) || 0,
         expiryYear: Number(authorization.exp_year) || 0,
         cardholderName: authorization.account_name || "",
@@ -942,10 +1129,13 @@ export const chargeOnAccept = onDocumentUpdated(
     const customerId = after.customerId as string;
 
     const fail = async (reason: string) => {
+      // Keep the gateway's exact wording in the logs, but never show it to the
+      // customer: Paystack returns things like "Denied by Fraud System", which
+      // reads as an accusation and tells them nothing they can act on.
       logger.error(`Charge-on-accept failed for ${orderId}: ${reason}`);
       await orderRef.update({
         paymentStatus: "failed",
-        paymentFailureReason: reason,
+        paymentFailureReason: customerFacingDecline(reason),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
@@ -1021,21 +1211,35 @@ export const chargeOnAccept = onDocumentUpdated(
         return;
       }
 
+      // Discounts are re-derived server-side. The order's own values are
+      // written by the customer app, and the order create rule does not
+      // constrain money fields — trusting them here bought free deliveries.
+      const { promoDiscountKobo, creditsAppliedKobo } = await resolveDiscounts(
+        { ...after, id: orderId },
+        authoritative.totalAmountKobo
+      );
+
       const amountKobo = Math.max(
         0,
-        authoritative.totalAmountKobo -
-          Number(after.promoDiscountKobo ?? 0) -
-          Number(after.referralCreditsAppliedKobo ?? 0)
+        authoritative.totalAmountKobo - promoDiscountKobo - creditsAppliedKobo
       );
 
       if (amountKobo <= 0) {
-        // Fully covered by credits/promo — nothing to charge.
+        // Genuinely covered by verified credits/promo — nothing to charge.
+        logger.info(`Order ${orderId} fully covered by discounts`, {
+          promoDiscountKobo,
+          creditsAppliedKobo,
+        });
         await orderRef.update({
           paymentStatus: "paid",
           "payment.amount": 0,
           "payment.paidAt": admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
+        // The credits still have to be spent, or they stay claimable forever.
+        if (creditsAppliedKobo > 0 && (await claimEvent(`credits_spent:${orderId}`))) {
+          await spendReferralCredits(customerId, creditsAppliedKobo, orderId);
+        }
         return;
       }
 
@@ -1056,7 +1260,9 @@ export const chargeOnAccept = onDocumentUpdated(
             orderId,
             userId: customerId,
             promoCode: after.promoCode ?? null,
-            referralCreditsAppliedKobo: Number(after.referralCreditsAppliedKobo ?? 0),
+            // The verified figure, not the order's claim — this is what the
+            // webhook deducts from the customer's balance.
+            referralCreditsAppliedKobo: creditsAppliedKobo,
             saveCard: false,
           },
         },
@@ -1112,6 +1318,21 @@ export const payoutOnDelivery = onDocumentUpdated(
     // Only pay out if the customer paid online (card or wallet).
     // If cash on delivery, the rider already collected the money.
     if (paymentMethod === "cash") {
+      // Referral credits are spent in handleChargeSuccess, which a cash order
+      // never reaches — no Paystack charge means no webhook. The customer got
+      // the discount off their total and kept the balance, so the same credits
+      // were spendable again on every subsequent cash order.
+      const creditsKobo = Number(after.referralCreditsAppliedKobo ?? 0);
+      const customerId = after.customerId as string | undefined;
+
+      if (creditsKobo > 0 && customerId) {
+        // Firestore triggers are at-least-once; without this a redelivery would
+        // debit the customer twice for one order.
+        if (await claimEvent(`credits_spent:${orderId}`)) {
+          await spendReferralCredits(customerId, creditsKobo, orderId);
+        }
+      }
+
       logger.info(`Order ${orderId} was paid in cash. No Paystack payout needed.`);
       return;
     }
@@ -1159,15 +1380,31 @@ export const payoutOnDelivery = onDocumentUpdated(
       return;
     }
 
+    // Pay from the server-computed fare, not the order's own number.
+    // `Math.min(claimed, authoritative)` capped fraud in the right direction but
+    // punished the rider for client bugs: an order written with fareAmountKobo
+    // 0 charged the customer the full authoritative total (chargeOnAccept
+    // prices itself) while paying the rider nothing. The customer is billed
+    // from `authoritative`, so the rider must be paid from it too.
     const claimedFareKobo = (after.fareAmountKobo as number) || 0;
-    const amountKobo = Math.min(claimedFareKobo, authoritative.fareAmountKobo);
+    const payableFareKobo = authoritative.fareAmountKobo;
 
-    if (claimedFareKobo > authoritative.fareAmountKobo) {
-      logger.error("🚨 Order fare exceeds server-computed fare — capping payout", {
+    // The rider keeps riderSharePercent of the fare; the platform keeps the
+    // remainder as commission, on top of the booking fee. This used to pay out
+    // the whole fare while the rider app's FAQ promised an 85% share.
+    const amountKobo = Math.round(
+      (payableFareKobo * authoritative.riderSharePercent) / 100
+    );
+
+    // Either direction is worth knowing about: higher means someone inflated the
+    // order, lower means the customer app wrote a fare it never computed.
+    if (claimedFareKobo !== authoritative.fareAmountKobo) {
+      logger.error("🚨 Order fare disagrees with server-computed fare", {
         orderId,
         riderId,
         claimedFareKobo,
         serverFareKobo: authoritative.fareAmountKobo,
+        payingFromServer: true,
       });
     }
 
@@ -1322,6 +1559,221 @@ export const payoutOnDelivery = onDocumentUpdated(
           logger.error(`CRITICAL: Failed to revert wallet for rider ${riderId} — manual fix needed`, revertErr);
         });
       }
+    }
+  }
+);
+
+// ── Rider Withdrawal ────────────────────────────────────────────────────────
+
+/**
+ * Turns a gateway decline into something a customer can act on.
+ *
+ * Paystack's responses are written for engineers: "Denied by Fraud System"
+ * accuses the customer of something, and "Insufficient funds" is the only one
+ * that reads sensibly as-is. The raw text stays in the logs and on the order's
+ * audit trail; this is only what gets shown.
+ */
+function customerFacingDecline(raw: string): string {
+  const r = (raw || "").toLowerCase();
+
+  if (r.includes("insufficient")) {
+    return "Your card didn't have enough funds. Try another card or pay with cash.";
+  }
+  if (r.includes("expired")) {
+    return "Your card has expired. Add another card or pay with cash.";
+  }
+  if (r.includes("no saved card")) {
+    return "You don't have a saved card. Add one or pay with cash.";
+  }
+  // Fraud/risk blocks, generic declines, and anything unrecognised all land
+  // here — the customer's action is the same in every case.
+  return "Your bank declined the payment. Try another card or pay with cash.";
+}
+
+/** Below this a Paystack transfer fee eats too much of the payout to be worth it. */
+const MIN_WITHDRAWAL_KOBO = 10000; // ₦100
+
+/**
+ * Lets a rider move their withdrawable balance to their own bank account.
+ *
+ * Balances only accumulate here when payoutOnDelivery could not transfer at
+ * delivery time — usually because no bank details were saved yet — or when a
+ * transfer failed and was reverted. Until now the rider app showed a "Withdraw"
+ * button with no handler and no backend behind it, so those funds were stuck
+ * until an admin cleared them by hand.
+ */
+export const requestWithdrawal = onCall(
+  {
+    region: "us-central1",
+    secrets: ["PAYSTACK_SECRET_KEY", "BANK_ENCRYPTION_KEY"],
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "You must be logged in");
+    }
+
+    // The payee is always the caller. Taking an id from the payload would let
+    // any authenticated user drain someone else's balance.
+    const riderId = request.auth.uid;
+    const riderRef = firestore.collection("riders").doc(riderId);
+
+    const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY;
+    if (!PAYSTACK_SECRET) {
+      throw new HttpsError("failed-precondition", "Payouts are not configured");
+    }
+
+    // Check the destination before reserving anything — no point holding funds
+    // we have no way to send.
+    const detailsSnap = await riderRef.collection("payoutDetails").limit(1).get();
+    if (detailsSnap.empty) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Add your bank account before withdrawing."
+      );
+    }
+
+    const payoutDetailsDoc = detailsSnap.docs[0];
+    const payoutDetails = payoutDetailsDoc.data();
+    const accountNumber = decryptAccountNumber(payoutDetails.accountNumber as string);
+    if (!accountNumber) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Your saved bank account could not be read. Please remove and re-add it."
+      );
+    }
+
+    // Reserve atomically before calling Paystack: two quick taps must not both
+    // pass the balance check and withdraw the same money twice.
+    const payoutRef = firestore.collection("rider_payouts").doc();
+    const amountKobo: number = await firestore.runTransaction(async (tx) => {
+      const snap = await tx.get(riderRef);
+      const available = Number(snap.data()?.withdrawableBalanceKobo ?? 0);
+
+      if (available < MIN_WITHDRAWAL_KOBO) {
+        throw new HttpsError(
+          "failed-precondition",
+          `You need at least ₦${MIN_WITHDRAWAL_KOBO / 100} available to withdraw.`
+        );
+      }
+
+      tx.update(riderRef, {
+        withdrawableBalanceKobo: admin.firestore.FieldValue.increment(-available),
+        processingPayoutsKobo: admin.firestore.FieldValue.increment(available),
+      });
+
+      // orderId is null: this payout settles a balance, not one delivery. The
+      // transfer webhooks key off paystackReference and riderId, so they handle
+      // it unchanged.
+      tx.set(payoutRef, {
+        riderId,
+        orderId: null,
+        amountKobo: available,
+        status: "processing",
+        reason: "rider_withdrawal",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      return available;
+    });
+
+    try {
+      let recipientCode = payoutDetails.recipientCode as string | undefined;
+
+      if (!recipientCode) {
+        const recipientResp = await axios.post(
+          "https://api.paystack.co/transferrecipient",
+          {
+            type: "nuban",
+            name: payoutDetails.accountName,
+            account_number: accountNumber,
+            bank_code: payoutDetails.bankCode,
+            currency: "NGN",
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${PAYSTACK_SECRET}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+        recipientCode = recipientResp.data.data.recipient_code as string;
+        await payoutDetailsDoc.ref.update({ recipientCode });
+      }
+
+      const transferResp = await axios.post(
+        "https://api.paystack.co/transfer",
+        {
+          source: "balance",
+          amount: amountKobo,
+          recipient: recipientCode,
+          reason: "GoShats withdrawal",
+          reference: payoutRef.id,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${PAYSTACK_SECRET}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      await payoutRef.update({
+        paystackReference: transferResp.data.data.reference,
+        transferCode: transferResp.data.data.transfer_code,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      logger.info(`💸 Withdrawal initiated ₦${amountKobo / 100}`, {
+        riderId,
+        payoutId: payoutRef.id,
+      });
+
+      return { amountKobo, payoutId: payoutRef.id };
+    } catch (error: any) {
+      // Paystack never accepted the transfer, so put the money back exactly as
+      // reserved. (transfer.failed covers the case where it was accepted and
+      // failed later.)
+      await firestore
+        .runTransaction(async (tx) => {
+          tx.update(riderRef, {
+            processingPayoutsKobo: admin.firestore.FieldValue.increment(-amountKobo),
+            withdrawableBalanceKobo: admin.firestore.FieldValue.increment(amountKobo),
+          });
+          tx.update(payoutRef, {
+            status: "failed",
+            failureReason:
+              error.response?.data?.message || error.message || "Transfer could not be initiated",
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        })
+        .catch((revertErr: any) => {
+          logger.error(
+            `CRITICAL: could not revert withdrawal for rider ${riderId} — manual fix needed`,
+            revertErr
+          );
+        });
+
+      logger.error("Withdrawal failed", error.response?.data || error.message);
+
+      // Paystack's transfer errors mix problems the rider can act on with ones
+      // that are entirely ours — an empty platform balance, or transfers not
+      // being enabled on the account. Showing a rider "You cannot initiate
+      // third party payouts at this time" tells them nothing they can use and
+      // reads like their account is at fault. Keep the real reason in the logs
+      // and on the payout record for admin, and tell the rider it's on us.
+      const paystackMessage = error.response?.data?.message as string | undefined;
+      const platformSide = /balance|third[- ]party|payout|not enough/i.test(
+        paystackMessage ?? ""
+      );
+
+      throw new HttpsError(
+        "internal",
+        platformSide
+          ? "Withdrawals are temporarily unavailable. Your balance is unchanged — please try again later."
+          : paystackMessage ||
+              "Withdrawal could not be completed. Your balance is unchanged."
+      );
     }
   }
 );

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "GO SHATS Rider",
+    "name": "GoShats Rider",
     "slug": "goshats-rider",
     "version": "1.1.2",
     "orientation": "portrait",
@@ -54,9 +54,9 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow GO SHATS Rider to use your location to broadcast your position during deliveries.",
-          "locationAlwaysAndWhenInUsePermission": "Allow GO SHATS Rider to always use your location so your position can be broadcast to customers during active deliveries, even when the app is in the background.",
-          "locationAlwaysPermission": "Allow GO SHATS Rider to always use your location so your position can be broadcast to customers during active deliveries, even when the app is in the background.",
+          "locationWhenInUsePermission": "Allow GoShats Rider to use your location to broadcast your position during deliveries.",
+          "locationAlwaysAndWhenInUsePermission": "Allow GoShats Rider to always use your location so your position can be broadcast to customers during active deliveries, even when the app is in the background.",
+          "locationAlwaysPermission": "Allow GoShats Rider to always use your location so your position can be broadcast to customers during active deliveries, even when the app is in the background.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
         }
@@ -71,7 +71,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow GO SHATS Rider to access your photo library to update your profile picture."
+          "photosPermission": "Allow GoShats Rider to access your photo library to update your profile picture."
         }
       ],
       [

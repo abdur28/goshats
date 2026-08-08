@@ -1,3 +1,4 @@
+import { useAppSettingsStore } from "@/store/app-settings-store";
 import { Header } from "@goshats/ui";
 import { router } from "expo-router";
 import { ArrowDown2, ArrowUp2, Call, MessageQuestion, Sms } from "iconsax-react-native";
@@ -98,7 +99,18 @@ const FaqItem = ({ q, a }: { q: string; a: string }) => {
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
+// Fallbacks keep support reachable if settings/app hasn't loaded yet.
+const FALLBACK_SUPPORT_EMAIL = "Goshatlogistics@gmail.com";
+const FALLBACK_SUPPORT_PHONE = "+2348139781449";
+
 export default function HelpScreen() {
+  const supportEmail =
+    useAppSettingsStore((s) => s.settings?.supportEmail)?.trim() ||
+    FALLBACK_SUPPORT_EMAIL;
+  const supportPhone =
+    useAppSettingsStore((s) => s.settings?.supportPhone)?.trim() ||
+    FALLBACK_SUPPORT_PHONE;
+
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
       <Header title="Help Center" onBack={() => router.back()} />
@@ -127,7 +139,7 @@ export default function HelpScreen() {
         </Text>
         <View className="mx-6 gap-2">
           <Pressable
-            onPress={() => Linking.openURL("mailto:Goshatlogistics@gmail.com")}
+            onPress={() => Linking.openURL(`mailto:${supportEmail}`)}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">
@@ -138,13 +150,13 @@ export default function HelpScreen() {
                 Email Support
               </Text>
               <Text className="font-sans text-sm text-gray-500">
-                Goshatlogistics@gmail.com
+                {supportEmail}
               </Text>
             </View>
           </Pressable>
 
           <Pressable
-            onPress={() => Linking.openURL("tel:+2348139781449")}
+            onPress={() => Linking.openURL(`tel:${supportPhone}`)}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">

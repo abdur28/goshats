@@ -26,10 +26,12 @@ export default function RidersScreen() {
   const pickup = useBookingStore((s) => s.pickup);
   const dropoff = useBookingStore((s) => s.dropoff);
   const selectedRiderId = useBookingStore((s) => s.selectedRiderId);
+  const selectedRiderTier = useBookingStore((s) => s.selectedRiderTier);
   const setRider = useBookingStore((s) => s.setRider);
   const setPricing = useBookingStore((s) => s.setPricing);
   const currentLocation = useLocationStore((s) => s.currentLocation);
   const pricingSettings = usePricingStore((s) => s.settings);
+  const isPricingLoaded = usePricingStore((s) => s.isLoaded);
   const { riders, isLoading, error, refetch } = useNearbyRiders(10);
 
   const [routeDistance, setRouteDistance] = useState<number | null>(null);
@@ -76,19 +78,43 @@ export default function RidersScreen() {
   const handleSelectRider = (rider: Rider) => {
     const multiplier = pricingSettings?.tierMultipliers[rider.tier] ?? 1.0;
     setRider(rider.uid, rider.tier, multiplier);
-
-    if (pricingSettings && routeDistance != null && routeDuration != null) {
-      const pricing = calculateFare(pricingSettings, routeDistance, rider.tier);
-      setPricing({
-        ...pricing,
-        estimatedDistanceMeters: routeDistance,
-        estimatedDurationSeconds: routeDuration,
-      });
-    }
   };
 
-  const handleContinue = () => {
+  // Pricing has to be derived, not captured at tap time. The route resolves
+  // asynchronously and settings arrive over a snapshot, so selecting a rider
+  // before either landed used to skip setPricing entirely and leave the store
+  // at its 0 defaults. The customer was still charged correctly — the server
+  // prices the charge itself — but the order recorded a 0 fare, and
+  // payoutOnDelivery caps the rider's earnings to the order's fare, so the
+  // rider was paid nothing.
+  useEffect(() => {
     if (!selectedRiderId) return;
+    if (!pricingSettings || routeDistance == null || routeDuration == null) return;
+
+    const pricing = calculateFare(pricingSettings, routeDistance, selectedRiderTier);
+    setPricing({
+      ...pricing,
+      estimatedDistanceMeters: routeDistance,
+      estimatedDurationSeconds: routeDuration,
+    });
+  }, [
+    selectedRiderId,
+    selectedRiderTier,
+    pricingSettings,
+    routeDistance,
+    routeDuration,
+    setPricing,
+  ]);
+
+  // Without settings/pricing there is no fare to show and the server would
+  // reject the charge on acceptance, so booking has to stop here rather than
+  // fail later with the customer already committed. The route matters just as
+  // much: no distance means no fare, and the order would be written with 0.
+  const priceReady = isPricingLoaded && routeDistance != null;
+  const canContinue = !!selectedRiderId && priceReady;
+
+  const handleContinue = () => {
+    if (!canContinue) return;
     router.push("/(booking)/summary" as any);
   };
 
@@ -287,18 +313,24 @@ export default function RidersScreen() {
           paddingBottom: Platform.OS === "ios" ? 36 : 52,
         }}
       >
+        {!priceReady && !loadingRoute && (
+          <Text className="font-sans text-sm text-center text-red-500 mb-3">
+            We couldn&apos;t work out the fare for this trip — please try again
+            shortly.
+          </Text>
+        )}
         <Pressable
           onPress={handleContinue}
-          disabled={!selectedRiderId}
+          disabled={!canContinue}
           style={{
             paddingVertical: 16,
             borderRadius: 9999,
             alignItems: "center",
-            backgroundColor: selectedRiderId ? COLORS.primary : "#E5E7EB",
+            backgroundColor: canContinue ? COLORS.primary : "#E5E7EB",
           }}
         >
           <Text
-            className={`font-sans-bold text-base ${selectedRiderId ? "text-white" : "text-gray-400"}`}
+            className={`font-sans-bold text-base ${canContinue ? "text-white" : "text-gray-400"}`}
           >
             Continue
           </Text>

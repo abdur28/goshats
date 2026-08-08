@@ -17,6 +17,12 @@ export interface PricingSettings {
   perStopFeeKobo: number;
   bookingFeePercent: number;
   minimumFareKobo: number;
+  /**
+   * Share of the fare the rider keeps, as a percentage. The remainder is the
+   * platform's commission, on top of the booking fee. Read by payoutOnDelivery
+   * and shown in the rider app's FAQ so the two can't drift apart.
+   */
+  riderSharePercent: number;
   surgeMultiplier: number;
   tipOptionsKobo: number[];
 

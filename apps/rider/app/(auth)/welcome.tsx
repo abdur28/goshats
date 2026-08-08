@@ -77,7 +77,7 @@ export default function WelcomeScreen() {
         <Animated.View style={contentAnimatedStyle}>
           <Text className="text-[32px] leading-[40px] text-gray-900 font-sans-bold text-center">
             Ride with{"\n"}
-            <Text className="text-primary">GO SHATS</Text>
+            <Text className="text-primary">GoShats</Text>
           </Text>
           <Text className="text-[15px] leading-[22px] text-gray-400 font-sans text-center mt-3">
             Join our rider network and start earning{"\n"}on your own schedule.

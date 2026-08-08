@@ -1,4 +1,6 @@
 import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_PHONE_DISPLAY } from "@/constants/app";
+import { useAppSettingsStore } from "@/store/app-settings-store";
+import { usePricingStore } from "@/store/pricing-store";
 import { Header } from "@goshats/ui";
 import { router } from "expo-router";
 import { ArrowDown2, ArrowUp2, Call, MessageQuestion, Sms } from "iconsax-react-native";
@@ -14,13 +16,22 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 // ─── FAQ Data ─────────────────────────────────────────────────────────────────
 
-const FAQ_SECTIONS = [
+/**
+ * Built from settings/pricing rather than hardcoded: the share quoted here has
+ * to be the same number payoutOnDelivery pays from, or the app promises riders
+ * a split the server doesn't honour. It said 85% while the server paid 100%.
+ */
+const buildFaqSections = (riderSharePercent: number | null) => [
   {
     title: "Earnings & Payments",
     items: [
       {
         q: "How are my earnings calculated?",
-        a: "Earnings are calculated based on a base fare plus distance and wait time. You keep 85% of each delivery fare.",
+        a:
+          "Earnings are calculated based on a base fare plus distance and wait time." +
+          (riderSharePercent === null
+            ? ""
+            : ` You keep ${riderSharePercent}% of each delivery fare.`),
       },
       {
         q: "When do I get paid?",
@@ -92,6 +103,22 @@ const FaqItem = ({ q, a }: { q: string; a: string }) => {
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function HelpScreen() {
+  // Null until settings/pricing loads — the FAQ then omits the share sentence
+  // rather than quoting a number that might be wrong.
+  const riderSharePercent = usePricingStore(
+    (s) => s.settings?.riderSharePercent ?? null,
+  );
+  const faqSections = buildFaqSections(riderSharePercent);
+
+  // settings/app is authoritative; the constants stay as fallbacks for when it
+  // hasn't loaded yet.
+  const supportEmail =
+    useAppSettingsStore((s) => s.settings?.supportEmail)?.trim() || SUPPORT_EMAIL;
+  const supportPhone =
+    useAppSettingsStore((s) => s.settings?.supportPhone)?.trim() || SUPPORT_PHONE;
+  const supportPhoneDisplay =
+    supportPhone === SUPPORT_PHONE ? SUPPORT_PHONE_DISPLAY : supportPhone;
+
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
       <Header title="Help Center" onBack={() => router.back()} />
@@ -101,7 +128,7 @@ export default function HelpScreen() {
         contentContainerStyle={{ paddingBottom: 60 }}
       >
         {/* ── FAQ Sections ── */}
-        {FAQ_SECTIONS.map((section) => (
+        {faqSections.map((section) => (
           <View key={section.title}>
             <Text className="font-sans-medium text-xs text-gray-400 uppercase tracking-widest px-6 mt-8 mb-2">
               {section.title}
@@ -120,7 +147,7 @@ export default function HelpScreen() {
         </Text>
         <View className="mx-6 gap-2">
           <Pressable
-            onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
+            onPress={() => Linking.openURL(`mailto:${supportEmail}`)}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">
@@ -131,13 +158,13 @@ export default function HelpScreen() {
                 Email Support
               </Text>
               <Text className="font-sans text-sm text-gray-500">
-                {SUPPORT_EMAIL}
+                {supportEmail}
               </Text>
             </View>
           </Pressable>
 
           <Pressable
-            onPress={() => Linking.openURL(`tel:${SUPPORT_PHONE}`)}
+            onPress={() => Linking.openURL(`tel:${supportPhone}`)}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">
@@ -148,7 +175,7 @@ export default function HelpScreen() {
                 Call Us
               </Text>
               <Text className="font-sans text-sm text-gray-500">
-                {SUPPORT_PHONE_DISPLAY} · Mon – Sat, 8am – 8pm WAT
+                {supportPhoneDisplay} · Mon – Sat, 8am – 8pm WAT
               </Text>
             </View>
           </Pressable>

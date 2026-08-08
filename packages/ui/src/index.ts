@@ -12,4 +12,5 @@ export { SafeScrollView } from "./safe-scroll-view";
 export { Toast } from "./toast";
 export { IconButton } from "./icon-button";
 export { Header } from "./header";
+export { AppGate } from "./app-gate";
 export { SettingItem } from "./setting-item";

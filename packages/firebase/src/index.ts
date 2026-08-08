@@ -7,6 +7,9 @@ export * from "./auth";
 // Firestore services
 export * from "./firestore";
 
+// Callable functions
+export { requestWithdrawal, type WithdrawalResult } from "./callables";
+
 // Storage
 export {
   uploadProfilePhoto,

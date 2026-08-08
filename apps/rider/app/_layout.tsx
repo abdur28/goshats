@@ -1,6 +1,9 @@
 import { getSessionId } from "@/lib/session-id";
+import { useAppSettingsStore } from "@/store/app-settings-store";
 import { useAuthStore } from "@/store/auth-store";
-import { getUser, onAuthStateChange, signOutUser } from "@goshats/firebase";
+import { usePricingStore } from "@/store/pricing-store";
+import { getUser, listenToAppSettings, listenToPricingSettings, onAuthStateChange, signOutUser } from "@goshats/firebase";
+import { AppGate } from "@goshats/ui";
 import { getRider, updateRider } from "@goshats/firebase/src/firestore/riders";
 import { useFonts } from "expo-font";
 import { Slot } from "expo-router";
@@ -162,12 +165,39 @@ export default function RootLayout() {
     return () => unsubscribe();
   }, []);
 
+  // Listen to admin app settings — drives the maintenance kill switch and the
+  // support contact details shown on the help screen.
+  useEffect(() => {
+    const unsub = listenToAppSettings((settings) => {
+      useAppSettingsStore.getState().setSettings(settings);
+    });
+    return () => unsub();
+  }, []);
+
+  // Pricing settings carry riderSharePercent, which the help screen quotes as
+  // the rider's cut. It must come from the same document payoutOnDelivery pays
+  // from, or the app promises a split the server doesn't honour.
+  useEffect(() => {
+    const unsub = listenToPricingSettings((settings) => {
+      usePricingStore.getState().setSettings(settings);
+    });
+    return () => unsub();
+  }, []);
+
   const ready = fontsLoaded && store.authInitialized;
+  const appSettings = useAppSettingsStore((s) => s.settings);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ErrorBoundary>
-        {ready && <Slot />}
+        {ready && (
+          <AppGate
+            maintenanceMode={appSettings?.maintenanceMode}
+            maintenanceMessage={appSettings?.maintenanceMessage}
+          >
+            <Slot />
+          </AppGate>
+        )}
         {!splashDone && (
           <CustomSplash isReady={ready} onDone={() => setSplashDone(true)} />
         )}

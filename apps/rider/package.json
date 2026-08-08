@@ -15,6 +15,7 @@
     "@expo/dom-webview": "57.0.1",
     "@expo/metro-runtime": "^57.0.8",
     "@expo/vector-icons": "^15.0.3",
+    "@gorhom/bottom-sheet": "^5.2.14",
     "@goshats/firebase": "workspace:*",
     "@goshats/types": "workspace:*",
     "@goshats/ui": "workspace:*",

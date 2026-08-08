@@ -51,6 +51,13 @@ interface PaystackPaymentModalProps {
   visible: boolean;
   onClose: () => void;
   onSuccess: (reference: string, cardDetails: CardDetails) => void;
+  /**
+   * Forwarded to Paystack and echoed back on the charge.success webhook, which
+   * is what decides how the payment is handled. A card save must pass
+   * `{ tokenization: true, userId }` or the webhook has no way to know the
+   * charge was a tokenization and the card is silently never saved.
+   */
+  metadata?: Record<string, unknown>;
 }
 
 const OTP_STEPS = ["otp", "pin", "phone", "birthday"] as const;
@@ -61,6 +68,7 @@ export default function PaystackPaymentModal({
   visible,
   onClose,
   onSuccess,
+  metadata,
 }: PaystackPaymentModalProps) {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState<PaymentStep>("card_input");
@@ -101,7 +109,7 @@ export default function PaystackPaymentModal({
       const res = await fetch("/api/paystack-charge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, amount, reference, card }),
+        body: JSON.stringify({ email, amount, reference, card, metadata }),
       });
       const data = await res.json();
 

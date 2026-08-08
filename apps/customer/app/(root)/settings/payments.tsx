@@ -27,6 +27,8 @@ const getCardBrandName = (type: PaymentMethod["type"]) => {
       return "VISA";
     case "verve":
       return "Verve";
+    default:
+      return "Card";
   }
 };
 
@@ -55,6 +57,16 @@ const getCardStyle = (type: PaymentMethod["type"]) => {
         circle2Style: { backgroundColor: "rgba(0, 0, 0, 0.1)" },
         textPrimary: "text-white",
         textSecondary: "text-red-200",
+      };
+    // Without this the switch returned undefined for any unstyled brand and
+    // `style.bgStyle` threw, taking the whole payments screen down.
+    default:
+      return {
+        bgStyle: { backgroundColor: "#374151" },
+        circle1Style: { backgroundColor: "rgba(255, 255, 255, 0.08)" },
+        circle2Style: { backgroundColor: "rgba(0, 0, 0, 0.08)" },
+        textPrimary: "text-white",
+        textSecondary: "text-gray-300",
       };
   }
 };
@@ -126,11 +138,29 @@ export default function PaymentsScreen() {
     _cardDetails: CardDetails,
   ) => {
     setShowAddCard(false);
-    // Cards will auto-appear via the onSnapshot listener above.
-    // Show feedback to user.
+    if (!user) return;
+
+    // The card is persisted by the charge.success webhook, not here, so it
+    // lands a beat after the charge returns. Wait for it rather than asserting
+    // success: this alert previously fired even when the webhook never saved
+    // anything, telling the customer their card was stored when it wasn't.
+    const before = methods.length;
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const current = await getPaymentMethods(user.uid).catch(() => null);
+      if (current && current.length > before) {
+        Alert.alert(
+          "Card Saved! 💳",
+          "Your card has been saved and ₦50 has been credited to your wallet.",
+        );
+        return;
+      }
+    }
+
     Alert.alert(
-      "Card Saved! 💳",
-      "Your card has been saved and ₦50 has been credited to your wallet.",
+      "Still Confirming",
+      "Your card hasn't shown up yet. It usually appears within a minute — if it doesn't, contact support and quote your email.",
     );
   };
 
@@ -311,6 +341,7 @@ export default function PaymentsScreen() {
         visible={showAddCard}
         amount={5000}
         email={user?.email ?? ""}
+        metadata={{ tokenization: true, userId: user?.uid }}
         onClose={() => setShowAddCard(false)}
         onSuccess={handleAddCardSuccess}
       />

@@ -22,7 +22,9 @@ export default function ReviewScreen() {
   const rider = useRider(order?.riderId);
   const { user } = useAuthStore();
   const { clearActiveOrder } = useOrderStore();
-  const tipOptionsKobo = usePricingStore((s) => s.settings.tipOptionsKobo);
+  // Tips are optional, so an unloaded pricing doc just means no preset amounts
+  // rather than a blocked screen.
+  const tipOptionsKobo = usePricingStore((s) => s.settings?.tipOptionsKobo ?? []);
 
   const handleSubmit = async (
     stars: number,

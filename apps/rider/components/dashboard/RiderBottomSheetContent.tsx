@@ -30,6 +30,7 @@ interface RiderBottomSheetContentProps {
   onStatusUpdate: (status: OrderStatus) => void;
   onConditionConfirm: (condition: ConditionAtPickup) => void;
   onChat: () => void;
+  onCancelDelivery: () => void;
   onDeliveryDone: () => void;
   completedEarningsKobo?: number;
 }
@@ -92,6 +93,7 @@ export function RiderBottomSheetContent({
   onStatusUpdate,
   onConditionConfirm,
   onChat,
+  onCancelDelivery,
   onDeliveryDone,
   completedEarningsKobo,
 }: RiderBottomSheetContentProps) {
@@ -124,6 +126,7 @@ export function RiderBottomSheetContent({
           onStatusUpdate={onStatusUpdate}
           onConditionConfirm={onConditionConfirm}
           onChat={onChat}
+          onCancel={onCancelDelivery}
         />
       </BottomSheetScrollView>
     );

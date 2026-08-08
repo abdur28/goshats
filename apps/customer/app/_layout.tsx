@@ -1,6 +1,8 @@
+import { useAppSettingsStore } from "@/store/app-settings-store";
 import { useAuthStore } from "@/store/auth-store";
 import { usePricingStore } from "@/store/pricing-store";
-import { getUser, getRider, listenToPricingSettings, onAuthStateChange, signOutUser } from "@goshats/firebase";
+import { getUser, getRider, listenToAppSettings, listenToPricingSettings, onAuthStateChange, signOutUser } from "@goshats/firebase";
+import { AppGate } from "@goshats/ui";
 import { useFonts } from "expo-font";
 import { Slot } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -117,6 +119,15 @@ export default function RootLayout() {
     return () => unsub();
   }, []);
 
+  // Listen to admin app settings — drives the maintenance kill switch and the
+  // support contact details shown on the help screen.
+  useEffect(() => {
+    const unsub = listenToAppSettings((settings) => {
+      useAppSettingsStore.getState().setSettings(settings);
+    });
+    return () => unsub();
+  }, []);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChange(async (firebaseUser) => {
       if (firebaseUser) {
@@ -161,11 +172,19 @@ export default function RootLayout() {
   }, []);
 
   const ready = fontsLoaded && store.authInitialized;
+  const appSettings = useAppSettingsStore((s) => s.settings);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ErrorBoundary>
-        {ready && <Slot />}
+        {ready && (
+          <AppGate
+            maintenanceMode={appSettings?.maintenanceMode}
+            maintenanceMessage={appSettings?.maintenanceMessage}
+          >
+            <Slot />
+          </AppGate>
+        )}
         {!splashDone && (
           <CustomSplash isReady={ready} onDone={() => setSplashDone(true)} />
         )}

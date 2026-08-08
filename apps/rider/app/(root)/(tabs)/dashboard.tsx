@@ -14,6 +14,7 @@ import { useDeliveryStore } from "@/store/delivery-store";
 import BottomSheet from "@gorhom/bottom-sheet";
 import {
   acceptOrder,
+  cancelOrder,
   updateConditionAtPickup,
   updateOrderStatus,
 } from "@goshats/firebase/src/firestore/orders";
@@ -23,7 +24,7 @@ import { Avatar } from "@goshats/ui";
 import { router } from "expo-router";
 import { Gps, Notification } from "iconsax-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Alert, Platform, Pressable, Text, View } from "react-native";
 import MapView, { PROVIDER_GOOGLE } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -259,6 +260,78 @@ export default function DashboardScreen() {
     [user?.uid, dismissRequest],
   );
 
+  /**
+   * Declining used to only drop the card from this rider's screen. Orders are
+   * assigned to one rider — there is no pool another rider could pick it up
+   * from — so the order stayed `pending` with this rider's id on it and the
+   * customer waited on a rider who had already refused. Nothing recovered it
+   * except cancelStaleOrders, which runs once a day at 09:00.
+   *
+   * Cancelling is the honest outcome: onOrderStatusChanged then tells the
+   * customer, who can book someone else. Nothing has been charged at this
+   * point — the card is only billed on accept — so there is no refund to make.
+   */
+  const handleReject = useCallback(
+    (id: string) => {
+      Alert.alert(
+        "Decline this request?",
+        "The customer's order will be cancelled so they can book another rider.",
+        [
+          { text: "Keep", style: "cancel" },
+          {
+            text: "Decline",
+            style: "destructive",
+            onPress: async () => {
+              // Drop it from the list first — the rider has decided, and a
+              // failed write must not leave a request they can't get rid of.
+              dismissRequest(id);
+              setSelectedRoute(null);
+              try {
+                await cancelOrder(id, "Rider declined the request");
+              } catch {
+                Alert.alert(
+                  "Couldn't decline",
+                  "We couldn't cancel that order. Please check your connection and try again.",
+                );
+              }
+            },
+          },
+        ],
+      );
+    },
+    [dismissRequest],
+  );
+
+  /**
+   * Abandon an accepted job whose payment never resolved. Only surfaced while
+   * paymentStatus is "failed" — the rider shouldn't be stuck waiting on a
+   * customer who never picks another card.
+   */
+  const handleCancelDelivery = useCallback(() => {
+    if (!activeOrder) return;
+    Alert.alert(
+      "Cancel this delivery?",
+      "The customer's payment hasn't gone through. Cancelling releases you from this job.",
+      [
+        { text: "Keep waiting", style: "cancel" },
+        {
+          text: "Cancel delivery",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await cancelOrder(activeOrder.id, "Rider cancelled — payment unresolved");
+            } catch {
+              Alert.alert(
+                "Couldn't cancel",
+                "Please check your connection and try again.",
+              );
+            }
+          },
+        },
+      ],
+    );
+  }, [activeOrder]);
+
   const handleStatusUpdate = useCallback(
     async (nextStatus: OrderStatus) => {
       if (!activeOrder) return;
@@ -445,10 +518,7 @@ export default function DashboardScreen() {
           onToggle={handleToggleOnline}
           requests={requests}
           onAccept={handleAccept}
-          onReject={(id) => {
-            dismissRequest(id);
-            setSelectedRoute(null);
-          }}
+          onReject={handleReject}
           onRequestPress={handleRequestPress}
           activeOrder={activeOrder}
           onStatusUpdate={handleStatusUpdate}
@@ -457,6 +527,7 @@ export default function DashboardScreen() {
             if (activeOrder)
               router.push(`/chat?orderId=${activeOrder.id}` as any);
           }}
+          onCancelDelivery={handleCancelDelivery}
           onDeliveryDone={handleDeliveryDone}
           completedEarningsKobo={
             prevActiveOrderRef.current

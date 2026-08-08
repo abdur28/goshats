@@ -324,13 +324,7 @@ export default function HomeScreen() {
             className="bg-gray-50 p-3 rounded-full border border-gray-100 shadow-sm active:bg-gray-100"
           >
             {unreadCount > 0 && (
-              <View
-                className="absolute -top-1 -right-1 z-10 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 border border-white items-center justify-center"
-              >
-                <Text className="text-[10px] font-sans-bold text-white leading-none">
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </Text>
-              </View>
+              <View className="absolute top-3 right-3.5 w-2 h-2 rounded-full bg-red-500 z-10 border border-white" />
             )}
             <Notification size={20} color={COLORS.primary} variant="Bold" />
           </Pressable>

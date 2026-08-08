@@ -141,10 +141,19 @@ service cloud.firestore {
       // The customer chooses their rider at booking time, so an order is
       // created already addressed to a rider. It must always start unpaid and
       // pending — only the Paystack webhook may mark it paid.
+      // Discounts are re-derived server-side before any charge (see
+      // resolveDiscounts), so these bounds are defence in depth rather than the
+      // control — but a negative discount would inflate a charge, and a forged
+      // `payment` map would make an unpaid order look settled in the UI.
       allow create: if isAuth()
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.paymentStatus == 'pending'
-        && request.resource.data.status == 'pending';
+        && request.resource.data.status == 'pending'
+        && !request.resource.data.keys().hasAny(['payment'].toSet())
+        && request.resource.data.get('promoDiscountKobo', 0) >= 0
+        && request.resource.data.get('referralCreditsAppliedKobo', 0) >= 0
+        && request.resource.data.get('fareAmountKobo', 0) >= 0
+        && request.resource.data.get('totalAmountKobo', 0) >= 0;
 
       // `.get(field, default)` throughout: a bare `resource.data.x` raises an
       // evaluation error when the field is absent, which denies the write. On a
@@ -265,6 +274,14 @@ service cloud.firestore {
     // Written only by the Paystack webhook via the Admin SDK. A client that
     // could forge or delete these could replay or suppress a payment event.
     match /processed_webhook_events/{eventKey} {
+      allow read, write: if false;
+    }
+
+    // ── Cash commission settlements ──────────────────────────
+    // Written only by the admin dashboard via the Admin SDK. These are what
+    // reduce a rider's outstanding cash balance, so a rider able to write here
+    // could clear their own debt.
+    match /cash_settlements/{settlementId} {
       allow read, write: if false;
     }
 
