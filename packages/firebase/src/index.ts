@@ -10,6 +10,14 @@ export * from "./firestore";
 // Callable functions
 export { requestWithdrawal, type WithdrawalResult } from "./callables";
 
+// Error reporting (JS-only, ships over EAS Update)
+export {
+  reportError,
+  configureErrorReporting,
+  installGlobalErrorHandlers,
+  type ErrorContext,
+} from "./error-reporting";
+
 // Storage
 export {
   uploadProfilePhoto,

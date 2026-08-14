@@ -277,6 +277,24 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ── Client crash reports ─────────────────────────────────
+    // Create-only, and deliberately open to unauthenticated callers: the most
+    // valuable reports are crashes on the welcome and sign-in screens, before
+    // anyone has an account. That makes it a write endpoint anybody can reach,
+    // so the shape is pinned and the strings bounded to stop it being used as
+    // free storage. Nothing can read, edit or delete — only the Admin SDK.
+    match /app_errors/{errorId} {
+      allow create: if request.resource.data.keys().hasOnly([
+            'message', 'stack', 'app', 'appVersion', 'platform', 'osVersion',
+            'screen', 'fatal', 'userId', 'extra', 'createdAt'
+          ])
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 500
+        && request.resource.data.get('stack', '').size() <= 4000
+        && request.resource.data.app in ['customer', 'rider'];
+      allow read, update, delete: if false;
+    }
+
     // ── Cash commission settlements ──────────────────────────
     // Written only by the admin dashboard via the Admin SDK. These are what
     // reduce a rider's outstanding cash balance, so a rider able to write here

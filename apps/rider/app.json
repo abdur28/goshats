@@ -2,7 +2,7 @@
   "expo": {
     "name": "GoShats Rider",
     "slug": "goshats-rider",
-    "version": "1.1.2",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icons/icon.png",
     "scheme": "goshats-rider",
@@ -74,10 +74,7 @@
           "photosPermission": "Allow GoShats Rider to access your photo library to update your profile picture."
         }
       ],
-      [
-        "expo-document-picker",
-        {}
-      ],
+      ["expo-document-picker", {}],
       "react-native-maps",
       "expo-apple-authentication",
       "@react-native-google-signin/google-signin",

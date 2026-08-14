@@ -2,9 +2,10 @@ import { getSessionId } from "@/lib/session-id";
 import { useAppSettingsStore } from "@/store/app-settings-store";
 import { useAuthStore } from "@/store/auth-store";
 import { usePricingStore } from "@/store/pricing-store";
-import { getUser, listenToAppSettings, listenToPricingSettings, onAuthStateChange, signOutUser } from "@goshats/firebase";
+import { getUser, listenToAppSettings, listenToPricingSettings, onAuthStateChange, signOutUser, reportError, installGlobalErrorHandlers } from "@goshats/firebase";
 import { AppGate } from "@goshats/ui";
 import { getRider, updateRider } from "@goshats/firebase/src/firestore/riders";
+import Constants from "expo-constants";
 import { useFonts } from "expo-font";
 import { Slot } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -22,6 +23,11 @@ import "./global.css";
 
 SplashScreen.preventAutoHideAsync();
 
+// Catches uncaught exceptions and unhandled rejections — the ones that
+// never reach an ErrorBoundary. Installed at module scope so it is in
+// place before any screen mounts.
+installGlobalErrorHandlers("rider", Constants.expoConfig?.version ?? "unknown");
+
 class ErrorBoundary extends Component<
   { children: ReactNode },
   { hasError: boolean }
@@ -29,6 +35,14 @@ class ErrorBoundary extends Component<
   state = { hasError: false };
   static getDerivedStateFromError() {
     return { hasError: true };
+  }
+  componentDidCatch(error: Error, info: { componentStack?: string | null }) {
+    // Errors thrown during render land here and nowhere else.
+    void reportError(error, {
+      fatal: true,
+      screen: "error-boundary",
+      extra: { componentStack: (info.componentStack ?? "").slice(0, 500) },
+    });
   }
   render() {
     if (this.state.hasError) {
