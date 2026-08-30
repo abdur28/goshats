@@ -1,11 +1,16 @@
 import { getAppleCredential } from "@/lib/apple-auth";
-import { configureGoogleSignIn, getGoogleIdToken } from "@/lib/google-auth";
+import {
+  configureGoogleSignIn,
+  getGoogleIdToken,
+  GoogleSignInError,
+} from "@/lib/google-auth";
 import { useAuthStore } from "@/store/auth-store";
 import { Ionicons } from "@expo/vector-icons";
 import {
   createUser,
   getRider,
   getUser,
+  reportError,
   signInWithApple,
   signInWithGoogle,
   signOutUser,
@@ -212,9 +217,21 @@ export default function WelcomeScreen() {
       } else if (error?.message === "account_suspended") {
         setStoreError("account_suspended");
       } else {
-        console.error("Google sign-in error:", error);
+        const code =
+          error instanceof GoogleSignInError ? error.code : undefined;
+        console.error("Google sign-in error:", code, error);
+        reportError(error, {
+          screen: "welcome",
+          extra: {
+            provider: "google",
+            platform: Platform.OS,
+            code: code ?? null,
+          },
+        });
         setSocialError(
-          "Something went wrong with Google sign-in. Please try again.",
+          code
+            ? `Something went wrong with Google sign-in (${code}). Please try again.`
+            : "Something went wrong with Google sign-in. Please try again.",
         );
       }
     } finally {
