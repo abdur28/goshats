@@ -374,6 +374,12 @@ export default function HomeScreen() {
         ref={bottomSheetRef}
         index={0}
         snapPoints={snapPoints}
+        // v5 defaults this to true, which sizes the sheet from its content
+        // and ignores the percentage snapPoints above. The content is a
+        // BottomSheetScrollView, which measures as zero-height on Android —
+        // collapsing the sheet out of sight. The rider dashboard already
+        // pins this off; the customer home screen was missed.
+        enableDynamicSizing={false}
         enablePanDownToClose={false}
         handleIndicatorStyle={{
           backgroundColor: "#D1D5DB",
