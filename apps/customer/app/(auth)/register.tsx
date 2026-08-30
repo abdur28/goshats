@@ -1,7 +1,7 @@
 import { requestOTP, verifyOTP } from "@/lib/otp";
 import { Ionicons } from "@expo/vector-icons";
 import { createUser, registerWithEmail } from "@goshats/firebase";
-import { registerSchema } from "@goshats/types";
+import { countryFromPhone, registerSchema } from "@goshats/types";
 import { Button, Input } from "@goshats/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Image } from "expo-image";
@@ -177,7 +177,9 @@ export default function RegisterScreen() {
         otherName: pendingData.otherName,
         email: pendingData.email,
         phone: pendingData.phone,
-        countryCode: pendingData.countryCode,
+        // pendingData.phone is already E.164 — the schema normalized it — so
+        // the country follows from the number instead of being assumed NG.
+        countryCode: countryFromPhone(pendingData.phone),
         profilePhotoUrl: null,
         referralCode: generateReferralCode(pendingData.surname),
         referralCredits: 0,

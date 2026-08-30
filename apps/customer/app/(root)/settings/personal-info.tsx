@@ -5,6 +5,7 @@ import {
   deleteUser,
   signOutUser,
 } from "@goshats/firebase";
+import { countryFromPhone, normalizePhone, phoneSchema } from "@goshats/types";
 import { Avatar, Header } from "@goshats/ui";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
@@ -173,6 +174,10 @@ export default function PersonalInfoScreen() {
     if (!form.otherName.trim()) e.otherName = "First name is required";
     if (!form.email.trim()) e.email = "Email is required";
     else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = "Invalid email";
+    if (form.phone.trim()) {
+      const parsed = phoneSchema.safeParse(form.phone);
+      if (!parsed.success) e.phone = parsed.error.issues[0].message;
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   }, [form]);
@@ -181,19 +186,21 @@ export default function PersonalInfoScreen() {
     if (!validate() || !user) return;
     setSaving(true);
     try {
-      await updateUser(user.uid, {
+      // The phone field was rendered and edited but never sent — edits to it
+      // silently vanished on save.
+      const phone = form.phone.trim() ? normalizePhone(form.phone) : "";
+      const changes = {
         surname: form.surname.trim(),
         otherName: form.otherName.trim(),
         email: form.email.trim(),
-      });
+        phone,
+        countryCode: countryFromPhone(phone),
+      };
+      await updateUser(user.uid, changes);
       if (userProfile) {
-        setUserProfile({
-          ...userProfile,
-          surname: form.surname.trim(),
-          otherName: form.otherName.trim(),
-          email: form.email.trim(),
-        });
+        setUserProfile({ ...userProfile, ...changes });
       }
+      setForm((p) => ({ ...p, phone }));
       setEditing(false);
       Alert.alert("Saved", "Your profile has been updated.");
     } catch {
@@ -356,6 +363,7 @@ export default function PersonalInfoScreen() {
               onChange={(t) => setForm((p) => ({ ...p, phone: t }))}
               editing={editing}
               keyboardType="phone-pad"
+              errorMsg={errors.phone}
               isLast
             />
           </View>

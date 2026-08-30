@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { registerWithEmail } from "@goshats/firebase";
 import { createRider } from "@goshats/firebase/src/firestore/riders";
+import { phoneSchema } from "@goshats/types";
 import { Button, Input } from "@goshats/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Image } from "expo-image";
@@ -29,10 +30,7 @@ const personalSchema = z
   .object({
     surname: z.string().min(1, "Surname is required"),
     otherName: z.string().min(1, "Other name is required"),
-    phone: z
-      .string()
-      .min(10, "Enter a valid phone number")
-      .regex(/^\+?[0-9]+$/, "Enter a valid phone number"),
+    phone: phoneSchema,
     email: z.string().email("Enter a valid email"),
     password: z
       .string()
@@ -335,7 +333,7 @@ export default function RegisterScreen() {
               render={({ field: { onChange, onBlur, value } }) => (
                 <Input
                   label="Phone number"
-                  placeholder="+2348012345678"
+                  placeholder="08012345678"
                   keyboardType="phone-pad"
                   autoComplete="tel"
                   leftIcon="call-outline"

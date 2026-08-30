@@ -45,3 +45,109 @@ export const phoneSchema = z
   .refine((value) => /^\+\d{10,15}$/.test(value), {
     message: "Enter a valid phone number, e.g. 08012345678",
   });
+
+/**
+ * Dial code → ISO 3166-1 alpha-2, longest prefix wins.
+ *
+ * Not every country on earth — the ones a GoShats account plausibly belongs
+ * to, which is Nigeria, the rest of West and East Africa, and the main
+ * diaspora destinations. Anything unlisted falls back to NG, which is the
+ * right guess for this app and no worse than the hardcoded value it replaces.
+ */
+const DIAL_CODES: Record<string, string> = {
+  "234": "NG",
+  "233": "GH",
+  "254": "KE",
+  "255": "TZ",
+  "256": "UG",
+  "250": "RW",
+  "251": "ET",
+  "260": "ZM",
+  "263": "ZW",
+  "265": "MW",
+  "267": "BW",
+  "27": "ZA",
+  "20": "EG",
+  "212": "MA",
+  "213": "DZ",
+  "216": "TN",
+  "218": "LY",
+  "220": "GM",
+  "221": "SN",
+  "223": "ML",
+  "225": "CI",
+  "226": "BF",
+  "227": "NE",
+  "228": "TG",
+  "229": "BJ",
+  "231": "LR",
+  "232": "SL",
+  "237": "CM",
+  "1": "US",
+  "44": "GB",
+  "353": "IE",
+  "33": "FR",
+  "49": "DE",
+  "39": "IT",
+  "34": "ES",
+  "31": "NL",
+  "32": "BE",
+  "41": "CH",
+  "43": "AT",
+  "46": "SE",
+  "47": "NO",
+  "45": "DK",
+  "351": "PT",
+  "48": "PL",
+  "40": "RO",
+  "30": "GR",
+  "90": "TR",
+  "7": "RU",
+  "86": "CN",
+  "91": "IN",
+  "92": "PK",
+  "81": "JP",
+  "82": "KR",
+  "60": "MY",
+  "62": "ID",
+  "63": "PH",
+  "65": "SG",
+  "66": "TH",
+  "61": "AU",
+  "64": "NZ",
+  "55": "BR",
+  "52": "MX",
+  "54": "AR",
+  "56": "CL",
+  "57": "CO",
+  "971": "AE",
+  "966": "SA",
+  "974": "QA",
+  "965": "KW",
+  "968": "OM",
+  "973": "BH",
+  "972": "IL",
+  "962": "JO",
+  "961": "LB",
+};
+
+/** Longest dial code that DIAL_CODES knows about. */
+const MAX_DIAL_LENGTH = 3;
+
+/**
+ * Derives the ISO country for a number already in E.164. Returns "NG" for
+ * anything it cannot place, including an empty phone — a social sign-in
+ * carries no number at all, so there is nothing better to infer from.
+ */
+export function countryFromPhone(phone: string): string {
+  const normalized = normalizePhone(phone);
+  if (!normalized.startsWith("+")) return "NG";
+
+  const digits = normalized.slice(1);
+  // Longest prefix first, so +234 beats +23 and +1 never shadows +12x.
+  for (let length = MAX_DIAL_LENGTH; length >= 1; length--) {
+    const match = DIAL_CODES[digits.slice(0, length)];
+    if (match) return match;
+  }
+  return "NG";
+}
