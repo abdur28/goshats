@@ -1,3 +1,4 @@
+import { signOutGoogle } from "@/lib/google-auth";
 import { useAppSettingsStore } from "@/store/app-settings-store";
 import { useAuthStore } from "@/store/auth-store";
 import { usePricingStore } from "@/store/pricing-store";
@@ -153,6 +154,7 @@ export default function RootLayout() {
             if (riderProfile) {
               // Wrong role: rider trying to use customer app
               await signOutUser();
+              await signOutGoogle();
               store.clearAuth();
               store.setError("wrong_role");
               store.setLoading(false);
@@ -164,6 +166,7 @@ export default function RootLayout() {
           // Block suspended/deleted accounts
           if (profile && profile.status !== "active") {
             await signOutUser();
+            await signOutGoogle();
             store.clearAuth();
             store.setError("account_suspended");
             store.setLoading(false);

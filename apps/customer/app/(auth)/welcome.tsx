@@ -3,6 +3,7 @@ import {
   configureGoogleSignIn,
   getGoogleIdToken,
   GoogleSignInError,
+  signOutGoogle,
 } from "@/lib/google-auth";
 import { useAuthStore } from "@/store/auth-store";
 import { Ionicons } from "@expo/vector-icons";
@@ -212,6 +213,12 @@ export default function WelcomeScreen() {
       useAuthStore.getState().setUserProfile(profile);
       router.replace("/(root)/" as any);
     } catch (error: any) {
+      // Firebase has been signed out by now, but Google's native session
+      // has not. Android caches the last account and hands it straight back
+      // on the next signIn() without showing the picker — so a rejected
+      // account would re-reject instantly, with no way to choose another.
+      await signOutGoogle();
+
       if (error?.message === "wrong_role") {
         setStoreError("wrong_role");
       } else if (error?.message === "account_suspended") {
