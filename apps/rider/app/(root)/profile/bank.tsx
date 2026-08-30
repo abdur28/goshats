@@ -343,7 +343,7 @@ export default function BankDetailsScreen() {
       >
         <KeyboardAvoidingView
           style={{ flex: 1, backgroundColor: "#fff" }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           {/* Sheet Header */}
           <View

@@ -79,7 +79,7 @@ export default function SecurityScreen() {
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
       <KeyboardAvoidingView
         className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <Header title="Security" onBack={() => router.back()} />
 

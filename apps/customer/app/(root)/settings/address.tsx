@@ -98,7 +98,7 @@ export default function AddressModalScreen() {
     <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
       <KeyboardAvoidingView
         className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <View className="flex-row items-center justify-between px-6 py-4 border-b border-gray-100">
           <Pressable

@@ -11,7 +11,6 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-  Dimensions,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -19,12 +18,11 @@ import {
   ScrollView,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
-
-const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 const registerFormSchema = registerSchema
   .extend({
@@ -67,6 +65,10 @@ function getFirebaseErrorMessage(code: string): string {
 export default function RegisterScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Android resizes the window when the keyboard opens, so this has to be a
+  // hook — a module-scope Dimensions.get() would keep the hero at 15% of the
+  // full screen and eat a third of what is left to scroll in.
+  const { height: screenHeight } = useWindowDimensions();
   const [loading, setLoading] = useState(false);
   const [firebaseError, setFirebaseError] = useState("");
 
@@ -203,14 +205,14 @@ export default function RegisterScreen() {
   return (
     <KeyboardAvoidingView
       className="flex-1 bg-white"
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <StatusBar style="light" />
 
       {/* Hero with back button */}
       <View
         className="overflow-hidden"
-        style={{ height: SCREEN_HEIGHT * 0.15 }}
+        style={{ height: screenHeight * 0.15 }}
       >
         <Image
           source={require("@/assets/images/background.png")}
