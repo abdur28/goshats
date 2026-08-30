@@ -309,7 +309,7 @@ export default function RegisterScreen() {
                 render={({ field: { onChange, onBlur, value } }) => (
                   <Input
                     label="Phone number"
-                    placeholder="+2348012345678"
+                    placeholder="08012345678"
                     keyboardType="phone-pad"
                     autoComplete="tel"
                     leftIcon="call-outline"

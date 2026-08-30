@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { phoneSchema } from "./phone";
 
 export const registerSchema = z.object({
   surname: z.string().min(2, "Surname is required"),
   otherName: z.string().min(2, "Other name is required"),
   email: z.string().email("Invalid email address"),
-  phone: z.string().regex(/^\+\d{10,15}$/, "Invalid phone number"),
+  phone: phoneSchema,
   countryCode: z.string().min(2).max(3).default("NG"),
   password: z
     .string()
@@ -19,7 +20,7 @@ export const loginSchema = z.object({
 });
 
 export const otpSchema = z.object({
-  phone: z.string().regex(/^\+\d{10,15}$/, "Invalid phone number"),
+  phone: phoneSchema,
   otp: z.string().length(4, "OTP must be 4 digits"),
 });
 
