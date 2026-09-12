@@ -2,7 +2,7 @@ import { requestOTP, verifyOTP } from "@/lib/otp";
 import { Ionicons } from "@expo/vector-icons";
 import { createUser, registerWithEmail } from "@goshats/firebase";
 import { countryFromPhone, registerSchema } from "@goshats/types";
-import { Button, Input } from "@goshats/ui";
+import { Button, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -11,9 +11,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-  KeyboardAvoidingView,
   Linking,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -203,10 +201,7 @@ export default function RegisterScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1 bg-white"
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView className="flex-1 bg-white">
       <StatusBar style="light" />
 
       {/* Hero with back button */}

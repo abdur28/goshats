@@ -9,6 +9,7 @@
     "nativewind": "^4.0.0",
     "react": "*",
     "react-native": "*",
+    "react-native-keyboard-controller": "*",
     "react-native-safe-area-context": "*"
   },
   "devDependencies": {

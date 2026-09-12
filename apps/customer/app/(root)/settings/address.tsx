@@ -3,11 +3,11 @@ import { useSavedAddresses } from "@/hooks/use-saved-addresses";
 import type { PlaceDetails } from "@/lib/maps";
 import { useAuthStore } from "@/store/auth-store";
 import { addAddress, setDefaultAddress, updateAddress } from "@goshats/firebase";
-import { Button, Input } from "@goshats/ui";
+import { Button, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import { CloseCircle } from "iconsax-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function AddressModalScreen() {
@@ -96,10 +96,7 @@ export default function AddressModalScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView className="flex-1">
         <View className="flex-row items-center justify-between px-6 py-4 border-b border-gray-100">
           <Pressable
             onPress={() => router.back()}

@@ -14,3 +14,4 @@ export { IconButton } from "./icon-button";
 export { Header } from "./header";
 export { AppGate } from "./app-gate";
 export { SettingItem } from "./setting-item";
+export { KeyboardAvoidingView } from "./keyboard-avoiding-view";

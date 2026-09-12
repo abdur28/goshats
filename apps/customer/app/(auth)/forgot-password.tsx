@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { sendPasswordReset } from "@goshats/firebase";
 import { resetPasswordSchema, type ResetPasswordInput } from "@goshats/types";
-import { Button, Input } from "@goshats/ui";
+import { Button, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -11,8 +11,6 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   Dimensions,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -57,10 +55,7 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1 bg-white"
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView className="flex-1 bg-white">
       <StatusBar style="light" />
 
       {/* Hero with back button */}

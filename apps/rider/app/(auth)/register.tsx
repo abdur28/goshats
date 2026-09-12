@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { registerWithEmail } from "@goshats/firebase";
 import { createRider } from "@goshats/firebase/src/firestore/riders";
 import { phoneSchema } from "@goshats/types";
-import { Button, Input } from "@goshats/ui";
+import { Button, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -11,19 +11,15 @@ import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-  Dimensions,
-  KeyboardAvoidingView,
   Linking,
-  Platform,
   Pressable,
   ScrollView,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
-
-const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 // Step 1 schema
 const personalSchema = z
@@ -91,6 +87,9 @@ function getFirebaseErrorMessage(code: string): string {
 export default function RegisterScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Read through a hook, not module scope: a frozen Dimensions.get() keeps
+  // the hero at 15% of the full screen on rotation and foldables.
+  const { height: screenHeight } = useWindowDimensions();
   const [step, setStep] = useState<"personal" | "vehicle">("personal");
   const [pendingPersonal, setPendingPersonal] = useState<PersonalInput | null>(
     null,
@@ -197,16 +196,13 @@ export default function RegisterScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1 bg-white"
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView className="flex-1 bg-white">
       <StatusBar style="light" />
 
       {/* Hero */}
       <View
         className="overflow-hidden"
-        style={{ height: SCREEN_HEIGHT * 0.15 }}
+        style={{ height: screenHeight * 0.15 }}
       >
         <Image
           source={require("@/assets/images/background.png")}

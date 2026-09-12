@@ -6,7 +6,7 @@ import {
   removePayoutDetail,
   setPrimaryPayoutDetail,
 } from "@goshats/firebase/src/firestore/payout-details";
-import { Header } from "@goshats/ui";
+import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Bank, Edit2, TickCircle, Trash, Wallet3 } from "iconsax-react-native";
@@ -15,7 +15,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -341,10 +340,7 @@ export default function BankDetailsScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => { setShowAddSheet(false); resetForm(); }}
       >
-        <KeyboardAvoidingView
-          style={{ flex: 1, backgroundColor: "#fff" }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
+        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#fff" }}>
           {/* Sheet Header */}
           <View
             style={{

@@ -6,7 +6,7 @@ import {
   signOutUser,
 } from "@goshats/firebase";
 import { countryFromPhone, normalizePhone, phoneSchema } from "@goshats/types";
-import { Avatar, Header } from "@goshats/ui";
+import { Avatar, Header, KeyboardAvoidingView } from "@goshats/ui";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { Camera, Edit2, Trash } from "iconsax-react-native";
@@ -14,7 +14,6 @@ import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -251,10 +250,7 @@ export default function PersonalInfoScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView className="flex-1">
         {/* ── Header ── */}
         <Header
           title="Personal Information"

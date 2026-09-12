@@ -3,12 +3,11 @@ import { COLORS } from "@/constants/theme";
 import { useOrder } from "@/hooks/use-order";
 import { useRider } from "@/hooks/use-rider";
 import { useTracking } from "@/hooks/use-tracking";
-import { Header } from "@goshats/ui";
+import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useRef } from "react";
 import {
   FlatList,
-  KeyboardAvoidingView,
   Platform,
   Text,
   View,
@@ -39,11 +38,7 @@ export default function ChatScreen() {
       />
 
       {/* Messages */}
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={0}
-      >
+      <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={0}>
         <FlatList
           ref={listRef}
           data={messages}

@@ -1,12 +1,11 @@
 import { COLORS } from "@/constants/theme";
 import { useBookingStore } from "@/store/booking-store";
 import type { LoadType } from "@goshats/types";
-import { Header } from "@goshats/ui";
+import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { router } from "expo-router";
 import { Bag2, Box1, DocumentText1, More, ShieldTick } from "iconsax-react-native";
 import React, { useState } from "react";
 import {
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -71,10 +70,7 @@ export default function PackageScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#F9FAFB" }} edges={["top"]}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView style={{ flex: 1 }}>
         <Header title="What are you sending?" onBack={() => router.back()} />
 
         <ScrollView

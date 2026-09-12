@@ -7,12 +7,11 @@ import type { PlaceDetails } from "@/lib/maps";
 import { useBookingStore } from "@/store/booking-store";
 import { useLocationStore } from "@/store/location-store";
 import type { SavedAddress } from "@goshats/types";
-import { Header } from "@goshats/ui";
+import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { router } from "expo-router";
 import { Add, CloseCircle, Gps } from "iconsax-react-native";
 import React, { useCallback, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -125,10 +124,7 @@ export default function LocationScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView className="flex-1">
         <Header title="Set locations" onBack={() => router.back()} />
 
         <ScrollView

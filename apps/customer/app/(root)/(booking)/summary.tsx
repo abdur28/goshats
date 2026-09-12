@@ -15,7 +15,7 @@ import {
   getPromoUsage,
 } from "@goshats/firebase";
 import type { PaymentMethod } from "@goshats/types";
-import { Header } from "@goshats/ui";
+import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { router } from "expo-router";
 import { Timestamp } from "firebase/firestore";
 import {
@@ -31,7 +31,6 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -302,10 +301,7 @@ export default function SummaryScreen() {
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
       <Header title="Order summary" onBack={() => router.back()} />
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView style={{ flex: 1 }}>
         <ScrollView
           className="flex-1"
           contentContainerStyle={{ paddingBottom: 140 }}

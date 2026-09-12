@@ -3,12 +3,11 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   TextInput,
   View,
 } from "react-native";
+import { KeyboardAvoidingView } from "@goshats/ui";
 
 interface ChatInputProps {
   onSend: (text: string) => Promise<void>;
@@ -31,9 +30,7 @@ export default function ChatInput({ onSend }: ChatInputProps) {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoidingView>
       <View
         style={{
           flexDirection: "row",

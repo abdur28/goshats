@@ -1,7 +1,7 @@
 import { useAuthStore } from "@/store/auth-store";
 import { updateRider } from "@goshats/firebase/src/firestore/riders";
 import { getRiderDocuments } from "@goshats/firebase/src/firestore/rider-documents";
-import { Header } from "@goshats/ui";
+import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { 
@@ -11,7 +11,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -210,10 +209,7 @@ export default function VehicleSettingsScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView className="flex-1">
         <Header
           title="Vehicle Details"
           onBack={() => (editing ? handleCancelEdit() : router.back())}

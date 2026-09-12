@@ -3,14 +3,13 @@ import { generatePaystackReference } from "@/lib/paystack";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Text,
   View,
 } from "react-native";
+import { KeyboardAvoidingView } from "@goshats/ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import CardPaymentForm, { CardData } from "./CardPaymentForm";
@@ -329,10 +328,7 @@ export default function PaystackPaymentModal({
           paddingTop: insets.top > 0 ? insets.top : 16,
         }}
       >
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
+        <KeyboardAvoidingView style={{ flex: 1 }}>
           {/* Header */}
           <View
             style={{

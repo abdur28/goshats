@@ -3,12 +3,11 @@ import { COLORS } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
 import { listenToChat, sendMessage } from "@goshats/firebase/src/firestore/chat";
 import type { ChatMessage } from "@goshats/types";
-import { Header } from "@goshats/ui";
+import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
-  KeyboardAvoidingView,
   Platform,
   Text,
   View,
@@ -52,11 +51,7 @@ export default function RiderChatScreen() {
     >
       <Header title="Chat" onBack={() => router.back()} />
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={0}
-      >
+      <KeyboardAvoidingView style={{ flex: 1 }} keyboardVerticalOffset={0}>
         <FlatList
           ref={listRef}
           data={messages}

@@ -1,14 +1,12 @@
 import { useAuthStore } from "@/store/auth-store";
 import { sendPasswordReset, updateUserPassword } from "@goshats/firebase";
-import { Header, Input } from "@goshats/ui";
+import { Header, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { router } from "expo-router";
 import { Lock1, Sms } from "iconsax-react-native";
 import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -83,10 +81,7 @@ export default function SecurityScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50" edges={["top"]}>
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView className="flex-1">
         <Header title="Security" onBack={() => router.back()} />
 
         <ScrollView

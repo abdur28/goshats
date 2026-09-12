@@ -2,7 +2,7 @@
   "expo": {
     "name": "GoShats",
     "slug": "goshats",
-    "version": "1.2.0",
+    "version": "1.2.2",
     "orientation": "portrait",
     "icon": "./assets/icons/icon.png",
     "scheme": "goshats",
@@ -26,7 +26,7 @@
       "package": "com.goshats.customer",
       "config": {},
       "adaptiveIcon": {
-        "backgroundColor": "#264834",
+        "backgroundColor": "#006B3F",
         "foregroundImage": "./assets/icons/adaptive-icon.png",
         "monochromeImage": "./assets/icons/adaptive-icon.png"
       }
@@ -62,7 +62,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icons/icon.png",
+          "icon": "./assets/icons/notification-icon.png",
           "color": "#006B3F"
         }
       ],

@@ -11,6 +11,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { Component, type ReactNode, useEffect, useState } from "react";
 import { ImageBackground, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import Animated, {
   runOnJS,
   useAnimatedStyle,
@@ -193,19 +194,21 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ErrorBoundary>
-        {ready && (
-          <AppGate
-            maintenanceMode={appSettings?.maintenanceMode}
-            maintenanceMessage={appSettings?.maintenanceMessage}
-          >
-            <Slot />
-          </AppGate>
-        )}
-        {!splashDone && (
-          <CustomSplash isReady={ready} onDone={() => setSplashDone(true)} />
-        )}
-      </ErrorBoundary>
+      <KeyboardProvider>
+        <ErrorBoundary>
+          {ready && (
+            <AppGate
+              maintenanceMode={appSettings?.maintenanceMode}
+              maintenanceMessage={appSettings?.maintenanceMessage}
+            >
+              <Slot />
+            </AppGate>
+          )}
+          {!splashDone && (
+            <CustomSplash isReady={ready} onDone={() => setSplashDone(true)} />
+          )}
+        </ErrorBoundary>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
