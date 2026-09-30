@@ -149,7 +149,9 @@ service cloud.firestore {
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.paymentStatus == 'pending'
         && request.resource.data.status == 'pending'
-        && !request.resource.data.keys().hasAny(['payment'].toSet())
+        // keys() is a list, and list.hasAny() only accepts a list — passing a
+        // set raises an evaluation error, which silently denies every create.
+        && !request.resource.data.keys().hasAny(['payment'])
         && request.resource.data.get('promoDiscountKobo', 0) >= 0
         && request.resource.data.get('referralCreditsAppliedKobo', 0) >= 0
         && request.resource.data.get('fareAmountKobo', 0) >= 0
