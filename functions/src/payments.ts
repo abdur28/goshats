@@ -6,6 +6,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import admin, { firestore } from "./admin";
 import { storeNotification, sendToExpo, getPushTokens, decryptAccountNumber } from "./utils";
+import { getPayoutDestination } from "./payout-details";
 import { storePaymentReceipt } from "./receipts";
 
 // ── Paystack Webhook ────────────────────────────────────────────────────────
@@ -1299,8 +1300,8 @@ export const payoutOnDelivery = onDocumentUpdated(
   {
     document: "orders/{orderId}",
     region: "us-central1",
-    // Needs the bank key too — decryptAccountNumber reads BANK_ENCRYPTION_KEY.
-    secrets: ["PAYSTACK_SECRET_KEY", "BANK_ENCRYPTION_KEY"],
+    // Needs the bank keys too — decryptAccountNumber reads them.
+    secrets: ["PAYSTACK_SECRET_KEY", "BANK_ENCRYPTION_KEY", "BANK_ENCRYPTION_KEY_V2"],
   },
   async (event) => {
     const before = event.data?.before?.data();
@@ -1421,25 +1422,9 @@ export const payoutOnDelivery = onDocumentUpdated(
 
     try {
       // 1. Fetch rider's primary payout details
-      let detailsSnap = await firestore
-        .collection("riders")
-        .doc(riderId)
-        .collection("payoutDetails")
-        .where("isPrimary", "==", true)
-        .limit(1)
-        .get();
+      const payoutDoc = await getPayoutDestination(riderId);
 
-      // Fallback: If no primary found, pick any available detail
-      if (detailsSnap.empty) {
-        detailsSnap = await firestore
-          .collection("riders")
-          .doc(riderId)
-          .collection("payoutDetails")
-          .limit(1)
-          .get();
-      }
-
-      if (detailsSnap.empty) {
+      if (!payoutDoc) {
         // No payout details — credit wallet so rider can withdraw manually later
         logger.warn(`No payout details for rider ${riderId} — crediting wallet for manual withdrawal`);
         await firestore.collection("riders").doc(riderId).update({
@@ -1458,7 +1443,6 @@ export const payoutOnDelivery = onDocumentUpdated(
         return;
       }
 
-      const payoutDoc = detailsSnap.docs[0];
       const payoutData = payoutDoc.data();
       const encryptedAccount = payoutData.accountNumber as string;
       const bankCode = payoutData.bankCode as string;
@@ -1605,7 +1589,7 @@ const MIN_WITHDRAWAL_KOBO = 10000; // ₦100
 export const requestWithdrawal = onCall(
   {
     region: "us-central1",
-    secrets: ["PAYSTACK_SECRET_KEY", "BANK_ENCRYPTION_KEY"],
+    secrets: ["PAYSTACK_SECRET_KEY", "BANK_ENCRYPTION_KEY", "BANK_ENCRYPTION_KEY_V2"],
   },
   async (request) => {
     if (!request.auth) {
@@ -1624,15 +1608,14 @@ export const requestWithdrawal = onCall(
 
     // Check the destination before reserving anything — no point holding funds
     // we have no way to send.
-    const detailsSnap = await riderRef.collection("payoutDetails").limit(1).get();
-    if (detailsSnap.empty) {
+    const payoutDetailsDoc = await getPayoutDestination(riderId);
+    if (!payoutDetailsDoc) {
       throw new HttpsError(
         "failed-precondition",
         "Add your bank account before withdrawing."
       );
     }
 
-    const payoutDetailsDoc = detailsSnap.docs[0];
     const payoutDetails = payoutDetailsDoc.data();
     const accountNumber = decryptAccountNumber(payoutDetails.accountNumber as string);
     if (!accountNumber) {

@@ -47,7 +47,7 @@ service cloud.firestore {
       // spend it at checkout.
       allow update: if isOwner(uid)
         && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['referralCredits', 'walletBalanceKobo', 'role', 'isAdmin'].toSet());
+              .hasAny(['referralCredits', 'referralCode', 'walletBalanceKobo', 'role', 'isAdmin'].toSet());
       allow delete: if isOwner(uid);
 
       // Addresses subcollection
@@ -79,7 +79,7 @@ service cloud.firestore {
           'totalEarningsKobo', 'withdrawableBalanceKobo',
           'processingPayoutsKobo', 'completedPayoutsKobo', 'pendingEarningsKobo',
           'status', 'tier', 'totalTrips', 'averageRating', 'totalRatings',
-          'role', 'isAdmin'
+          'referralCode', 'role', 'isAdmin'
         ];
       }
 
@@ -96,7 +96,7 @@ service cloud.firestore {
         && request.resource.data.get('totalRatings', 0) == 0
         && request.resource.data.get('status', 'pending') == 'pending'
         && request.resource.data.get('tier', 'standard') == 'standard'
-        && !request.resource.data.keys().hasAny(['role', 'isAdmin']);
+        && !request.resource.data.keys().hasAny(['referralCode', 'role', 'isAdmin']);
 
       // Online/availability/location stay client-writable; money does not.
       allow update: if isOwner(uid)
@@ -104,9 +104,14 @@ service cloud.firestore {
               .hasAny(riderServerFields().toSet());
       allow delete: if isOwner(uid);
 
-      // Payout bank accounts — rider owns these entirely
+      // Payout bank accounts. Created only by the savePayoutDetail function,
+      // which verifies and encrypts the number. The rider may choose which one
+      // is primary and remove them, but not edit where the money goes.
       match /payoutDetails/{detailId} {
-        allow read, write: if isOwner(uid);
+        allow read, delete: if isOwner(uid);
+        allow update: if isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['isPrimary', 'updatedAt']);
       }
 
       // Verification documents — rider can upload/delete, admin can approve/reject
@@ -259,7 +264,17 @@ service cloud.firestore {
         resource.data.referrerId == request.auth.uid ||
         resource.data.referredId == request.auth.uid
       );
-      allow create: if isAuth() && request.resource.data.referredId == request.auth.uid;
+      // Created only by the applyReferralCode function. A client that could
+      // write here could name any referrer, and rider rewards are real money.
+      allow create, update, delete: if false;
+    }
+
+    // Who owns each code, and which phones/bank accounts already earned one.
+    match /referralCodes/{code} {
+      allow read, write: if false;
+    }
+    match /referralClaims/{claimId} {
+      allow read, write: if false;
     }
 
     // ── Payment Receipts ─────────────────────────────────────

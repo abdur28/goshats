@@ -113,6 +113,8 @@ export default function NotificationsScreen() {
       });
     } else if (item.data?.screen === "earnings") {
       router.push("/(root)/(tabs)/earnings" as any);
+    } else if (item.type === "referral_reward") {
+      router.push("/(root)/profile/referrals" as any);
     }
   };
 

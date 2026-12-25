@@ -18,12 +18,15 @@ interface RiderInfoCardProps {
   rider: Rider;
   onBook: (rider: Rider) => void;
   onDismiss: () => void;
+  /** Clears the collapsed bottom sheet. */
+  bottomOffset: number;
 }
 
 export default function RiderInfoCard({
   rider,
   onBook,
   onDismiss,
+  bottomOffset,
 }: RiderInfoCardProps) {
   const translateY = useSharedValue(200);
   const currentLocation = useLocationStore((s) => s.currentLocation);
@@ -58,7 +61,7 @@ export default function RiderInfoCard({
   return (
     <Pressable
       className="absolute left-0 right-0 z-[100]"
-      style={{ bottom: 0, paddingBottom: 250 }}
+      style={{ bottom: 0, paddingBottom: bottomOffset }}
       onPress={onDismiss}
     >
       <Animated.View style={animatedStyle} className="mx-4">

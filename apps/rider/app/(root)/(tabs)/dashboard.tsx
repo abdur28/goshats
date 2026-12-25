@@ -20,12 +20,13 @@ import {
 } from "@goshats/firebase/src/firestore/orders";
 import { updateAvailability } from "@goshats/firebase/src/firestore/riders";
 import type { ConditionAtPickup, Order, OrderStatus } from "@goshats/types";
-import { Avatar } from "@goshats/ui";
+import { Avatar, TAB_BAR_HEIGHT, tabBarBottom, useSheetKey } from "@goshats/ui";
 import { router } from "expo-router";
 import { Gps, Notification } from "iconsax-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Platform, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, Text, useWindowDimensions, View } from "react-native";
 import MapView, { PROVIDER_GOOGLE } from "react-native-maps";
+import { ReduceMotion, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const LAGOS_REGION = {
@@ -54,10 +55,39 @@ export default function DashboardScreen() {
   const { unreadCount } = useNotifications();
   const bottomSheetRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
+
+  // The collapsed sheet must always show the online toggle above the tab bar.
+  // It used to be a percentage of the screen while the tab bar sits at a fixed
+  // offset, so on short screens (or with a large display size) the tabs covered
+  // the toggle and the rider could not go online.
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const collapsedHeight =
+    tabBarBottom(insets.bottom) +
+    TAB_BAR_HEIGHT +
+    32 + // drag handle and the content's top padding
+    Math.max(52, 44 * fontScale) + 20 + // toggle card: icon or two text lines, plus padding
+    16; // gap between the card and the tabs
   const snapPoints = useMemo(
-    () => [Platform.OS === "ios" ? "25%" : "30%", "60%", "89%"],
-    [],
+    () => [
+      collapsedHeight,
+      Math.max(windowHeight * 0.6, collapsedHeight + 80),
+      Math.max(windowHeight * 0.89, collapsedHeight + 160),
+    ],
+    [collapsedHeight, windowHeight],
   );
+
+  // The sheet holds the online toggle, so it must never stay closed. If its
+  // container is re-measured while it is opening (insets arriving late on some
+  // Android phones), the library can settle on "closed" and nothing reopens it.
+  const sheetIndex = useSharedValue(-1);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (sheetIndex.get() < 0) bottomSheetRef.current?.snapToIndex(0);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [sheetIndex]);
+
+  const sheetKey = useSheetKey();
 
   const [showRecenter, setShowRecenter] = useState(false);
   const [isOnline, setIsOnline] = useState(!!riderProfile?.isOnline);
@@ -385,7 +415,7 @@ export default function DashboardScreen() {
         showsMyLocationButton={false}
         showsCompass={false}
         showsPointsOfInterests={false}
-        mapPadding={{ top: 140, bottom: 240, left: 0, right: 0 }}
+        mapPadding={{ top: 140, bottom: collapsedHeight, left: 0, right: 0 }}
         onPress={() => bottomSheetRef.current?.snapToIndex(0)}
         onPanDrag={() => bottomSheetRef.current?.snapToIndex(0)}
         onRegionChangeComplete={handleRegionChange}
@@ -412,7 +442,7 @@ export default function DashboardScreen() {
           style={{
             position: "absolute",
             right: 20,
-            bottom: Platform.OS === "ios" ? 240 : 280,
+            bottom: collapsedHeight + 20,
             zIndex: 20,
             backgroundColor: "#fff",
             width: 48,
@@ -494,11 +524,18 @@ export default function DashboardScreen() {
 
       {/* Bottom Sheet */}
       <BottomSheet
+        key={sheetKey}
         ref={bottomSheetRef}
         index={0}
+        animatedIndex={sheetIndex}
+        // Open in place rather than animating up from closed; see sheetIndex.
+        animateOnMount={false}
         snapPoints={snapPoints}
         enableDynamicSizing={false}
         enablePanDownToClose={false}
+        // With system animations off, the library can skip a move and leave the
+        // sheet closed, so always run them.
+        overrideReduceMotion={ReduceMotion.Never}
         handleIndicatorStyle={{
           backgroundColor: "#D1D5DB",
           width: 40,

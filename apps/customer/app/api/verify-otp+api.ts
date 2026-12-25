@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     }
 
     const backendUrl = process.env.EXPO_PUBLIC_ADMIN_API_URL;
-    const apiKey = process.env.EXPO_PUBLIC_EMAIL_API_KEY;
+    const apiKey = process.env.EMAIL_API_KEY;
 
     if (!backendUrl || !apiKey) {
       console.error("Missing environment variables");

@@ -1,7 +1,6 @@
 import { useAuthStore } from "@/store/auth-store";
-import { maskAccountNumber, safeDecrypt, safeEncrypt } from "@/lib/encryption";
+import { savePayoutDetail } from "@goshats/firebase/src/callables";
 import {
-  addPayoutDetail,
   getPayoutDetails,
   removePayoutDetail,
   setPrimaryPayoutDetail,
@@ -34,6 +33,11 @@ const SectionLabel = ({ title }: { title: string }) => (
     {title}
   </Text>
 );
+
+// The app cannot decrypt account numbers, so it shows the last 4 digits stored
+// alongside them. Older accounts have none and stay fully masked.
+const maskedAccountNumber = (item: PayoutDetail) =>
+  "••••••" + (item.accountNumberLast4 ?? "••••");
 
 type BankType = { name: string; code: string; active: boolean };
 
@@ -124,24 +128,19 @@ export default function BankDetailsScreen() {
     if (!user || !verified) return;
     setSaving(true);
     try {
-      const encryptedAccountNumber = safeEncrypt(accountNumber);
-      const isFirst = details.length === 0; // first one is always primary
-      const id = await addPayoutDetail(user.uid, {
-        bankName,
-        bankCode,
-        accountNumber: encryptedAccountNumber,
-        accountName,
-        isPrimary: isFirst,
-        paystackRecipientCode: null,
-      });
+      await savePayoutDetail({ accountNumber, bankCode, bankName });
       // Refresh list
       const updated = await getPayoutDetails(user.uid);
       setDetails(updated);
       setShowAddSheet(false);
       resetForm();
       Alert.alert("Saved", "Bank account added successfully.");
-    } catch {
-      Alert.alert("Error", "Failed to save bank details. Please try again.");
+    } catch (error: any) {
+      // The callable's messages are written for riders to read.
+      Alert.alert(
+        "Error",
+        error?.message || "Failed to save bank details. Please try again."
+      );
     } finally {
       setSaving(false);
     }
@@ -161,7 +160,7 @@ export default function BankDetailsScreen() {
   const handleRemove = (item: PayoutDetail) => {
     Alert.alert(
       "Remove Account",
-      `Remove ${item.bankName} – ${maskAccountNumber(safeDecrypt(item.accountNumber))}?`,
+      `Remove ${item.bankName} – ${maskedAccountNumber(item)}?`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -220,7 +219,7 @@ export default function BankDetailsScreen() {
               No bank accounts yet
             </Text>
             <Text className="font-sans text-sm text-gray-500 text-center mb-6">
-              Add a payout account to receive your delivery earnings every Friday.
+              Add a payout account to receive your earnings after each delivery.
             </Text>
             <Pressable
               onPress={() => setShowAddSheet(true)}
@@ -236,7 +235,7 @@ export default function BankDetailsScreen() {
             <SectionLabel title="Bank Accounts" />
             <View className="mx-6 gap-3">
               {details.map((item) => {
-                const maskedNumber = maskAccountNumber(safeDecrypt(item.accountNumber));
+                const maskedNumber = maskedAccountNumber(item);
                 return (
                   <Swipeable
                     key={item.id}
@@ -323,10 +322,10 @@ export default function BankDetailsScreen() {
           </View>
           <View className="flex-1">
             <Text className="font-sans-semibold text-base text-gray-900 mb-0.5">
-              Weekly Payouts
+              Automatic Payouts
             </Text>
             <Text className="font-sans text-sm text-gray-500">
-              Earnings are remitted every Friday
+              Online-paid deliveries are sent to your primary account
             </Text>
           </View>
         </View>
@@ -340,7 +339,7 @@ export default function BankDetailsScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => { setShowAddSheet(false); resetForm(); }}
       >
-        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#fff" }}>
+        <KeyboardAvoidingView automaticOffset style={{ flex: 1, backgroundColor: "#fff" }}>
           {/* Sheet Header */}
           <View
             style={{
@@ -442,7 +441,7 @@ export default function BankDetailsScreen() {
                 {verifying ? (
                   <ActivityIndicator color="#fff" />
                 ) : (
-                  <Text style={{ fontFamily: "PolySans-Bold", fontSize: 15, color: "#fff" }}>
+                  <Text style={{ fontFamily: "PolySans-Bulky", fontSize: 15, color: "#fff" }}>
                     Verify Account
                   </Text>
                 )}
@@ -496,7 +495,7 @@ export default function BankDetailsScreen() {
               {saving ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={{ fontFamily: "PolySans-Bold", fontSize: 16, color: verified ? "#fff" : "#9CA3AF" }}>
+                <Text style={{ fontFamily: "PolySans-Bulky", fontSize: 16, color: verified ? "#fff" : "#9CA3AF" }}>
                   Save Bank Account
                 </Text>
               )}
@@ -533,6 +532,7 @@ export default function BankDetailsScreen() {
               </View>
             ) : (
               <FlatList
+                keyboardShouldPersistTaps="handled"
                 data={filteredBanks}
                 keyExtractor={(item) => item.code}
                 renderItem={({ item }) => (

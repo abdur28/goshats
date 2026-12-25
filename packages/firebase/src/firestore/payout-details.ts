@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   getDocs,
-  addDoc,
   updateDoc,
   deleteDoc,
   writeBatch,
@@ -35,21 +34,8 @@ export function listenToPayoutDetails(
   });
 }
 
-export async function addPayoutDetail(
-  uid: string,
-  data: Omit<PayoutDetail, "id" | "createdAt" | "updatedAt">
-): Promise<string> {
-  // If isPrimary, clear all other primary flags first
-  if (data.isPrimary) {
-    await clearPrimaryFlags(uid);
-  }
-  const ref = await addDoc(payoutRef(uid), {
-    ...data,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return ref.id;
-}
+// Adding an account goes through the savePayoutDetail callable, which encrypts
+// the number server-side.
 
 export async function updatePayoutDetail(
   uid: string,

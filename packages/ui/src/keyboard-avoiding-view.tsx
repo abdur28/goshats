@@ -13,6 +13,8 @@ interface KeyboardAvoidingViewProps extends ViewProps {
   children: React.ReactNode;
   className?: string;
   keyboardVerticalOffset?: number;
+  /** Set inside a page-sheet Modal, which does not start at the top of the screen. */
+  automaticOffset?: boolean;
 }
 
 /**

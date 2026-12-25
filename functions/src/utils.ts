@@ -192,12 +192,29 @@ export async function sendToExpo(
 
 // ── Encryption ──────────────────────────────────────────────────────────────
 
-const BANK_ENCRYPTION_KEY = process.env.BANK_ENCRYPTION_KEY;
-
 /**
- * Decrypt a bank account number encrypted with AES-256-CBC.
- * Format: "iv:encryptedData" (hex)
+ * Bank account numbers are AES-256-CBC, hex encoded:
+ *   "v2:iv:ciphertext"  BANK_ENCRYPTION_KEY_V2, which only servers hold
+ *   "iv:ciphertext"     BANK_ENCRYPTION_KEY, retired: it shipped in rider app
+ *                       bundles, so nothing new may be written with it
+ * goshats-admin/lib/paystack.ts reads the same formats — keep them in step.
  */
+function bankKey(name: "BANK_ENCRYPTION_KEY" | "BANK_ENCRYPTION_KEY_V2"): Buffer {
+  const key = process.env[name];
+  if (!key || !/^[0-9a-f]{64}$/i.test(key)) {
+    logger.error(`${name} must be set to 64 hex characters`);
+    throw new Error("Bank encryption key not configured");
+  }
+  return Buffer.from(key, "hex");
+}
+
+export function encryptAccountNumber(accountNumber: string): string {
+  const iv = crypto.randomBytes(16);
+  const cipher = crypto.createCipheriv("aes-256-cbc", bankKey("BANK_ENCRYPTION_KEY_V2"), iv);
+  const encrypted = cipher.update(accountNumber, "utf8", "hex") + cipher.final("hex");
+  return `v2:${iv.toString("hex")}:${encrypted}`;
+}
+
 export function decryptAccountNumber(encryptedData: string): string | null {
   if (!encryptedData) return null;
 
@@ -209,35 +226,21 @@ export function decryptAccountNumber(encryptedData: string): string | null {
     return encryptedData;
   }
 
-  if (!BANK_ENCRYPTION_KEY) {
-    logger.error("BANK_ENCRYPTION_KEY not set in environment");
-    throw new Error("Bank encryption key not configured");
-  }
-
-  if (BANK_ENCRYPTION_KEY.length !== 64) {
-    logger.error("BANK_ENCRYPTION_KEY must be 32 bytes (64 hex characters)");
-    throw new Error("Invalid encryption key length");
-  }
+  const isV2 = encryptedData.startsWith("v2:");
+  const key = bankKey(isV2 ? "BANK_ENCRYPTION_KEY_V2" : "BANK_ENCRYPTION_KEY");
 
   try {
-    const parts = encryptedData.split(":");
+    const parts = (isV2 ? encryptedData.slice(3) : encryptedData).split(":");
     if (parts.length !== 2) {
-      throw new Error('Invalid encrypted data format. Expected "iv:encryptedData"');
+      throw new Error("Invalid encrypted data format");
     }
-
-    const iv = Buffer.from(parts[0], "hex");
-    const encryptedText = parts[1];
 
     const decipher = crypto.createDecipheriv(
       "aes-256-cbc",
-      Buffer.from(BANK_ENCRYPTION_KEY, "hex"),
-      iv
+      key,
+      Buffer.from(parts[0], "hex")
     );
-
-    let decrypted = decipher.update(encryptedText, "hex", "utf8");
-    decrypted += decipher.final("utf8");
-
-    return decrypted;
+    return decipher.update(parts[1], "hex", "utf8") + decipher.final("utf8");
   } catch (error: any) {
     logger.error("Failed to decrypt account number:", error);
     throw new Error(`Failed to decrypt bank account number: ${error.message}`);

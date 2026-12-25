@@ -8,6 +8,7 @@ import {
   Car,
   Code1,
   DocumentUpload,
+  Gift,
   Logout,
   MessageQuestion,
   Notification,
@@ -157,6 +158,12 @@ export default function ProfileScreen() {
               title="Payout Methods"
               subtitle="Bank details for your earnings"
               onPress={() => router.push("/profile/bank" as any)}
+            />
+            <SettingItem
+              icon={Gift}
+              title="Refer a Rider"
+              subtitle="Share your code and earn"
+              onPress={() => router.push("/profile/referrals" as any)}
             />
             <SettingItem
               icon={DocumentUpload}

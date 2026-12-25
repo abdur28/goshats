@@ -52,12 +52,19 @@ interface Props {
 
 export default function OrderStatusTimeline({ currentStatus, timeline }: Props) {
   const isCancelled = currentStatus === "cancelled";
-  const steps = isCancelled ? [...ORDERED_STATUSES, "cancelled" as OrderStatus] : ORDERED_STATUSES;
 
   const timelineMap = new Map<string, OrderTimelineEvent>();
   for (const event of timeline) {
     timelineMap.set(event.status, event);
   }
+
+  // A cancelled order only shows the steps it actually reached.
+  const steps: OrderStatus[] = isCancelled
+    ? [
+        ...ORDERED_STATUSES.filter((s) => s === "pending" || timelineMap.has(s)),
+        "cancelled",
+      ]
+    : ORDERED_STATUSES;
 
   const currentIndex = steps.indexOf(currentStatus);
 

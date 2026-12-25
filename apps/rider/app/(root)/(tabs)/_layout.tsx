@@ -1,8 +1,9 @@
 import { COLORS } from "@/constants/theme";
+import { TAB_BAR_HEIGHT, tabBarBottom } from "@goshats/ui";
 import { Tabs } from "expo-router";
 import { Home, Profile, Receipt21, Wallet } from "iconsax-react-native";
 import { useEffect } from "react";
-import { BackHandler, Platform, Pressable, View } from "react-native";
+import { BackHandler, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const TAB_CONFIG = [
@@ -14,7 +15,7 @@ const TAB_CONFIG = [
 
 const CIRCLE = 70;
 const GAP = 0;
-const BG_CIRCLE = 75;
+const BG_CIRCLE = TAB_BAR_HEIGHT;
 const TRACK_HEIGHT = CIRCLE * 0.65;
 const TRACK_HPAD = CIRCLE * 0.15;
 
@@ -39,10 +40,7 @@ export default function TabsLayout() {
             pointerEvents="box-none"
             style={{
               position: "absolute",
-              bottom: Math.max(
-                insets.bottom,
-                Platform.OS === "android" ? 60 : 12,
-              ),
+              bottom: tabBarBottom(insets.bottom),
               left: 0,
               right: 0,
               alignItems: "center",

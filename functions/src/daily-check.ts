@@ -1,6 +1,7 @@
 import { logger } from "firebase-functions";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import admin, { firestore } from "./admin";
+import { processReferralRewards } from "./referrals";
 import { storeNotification, sendToExpo, getPushTokens } from "./utils";
 
 // ── Daily Check (Consolidated Scheduled Function) ───────────────────────────
@@ -287,109 +288,6 @@ async function autoUpgradeRiderTiers(): Promise<{ upgraded: number }> {
 
   logger.info(`⬆️ Upgraded ${upgraded} riders to premium tier`);
   return { upgraded };
-}
-
-// ── Process Referral Rewards ────────────────────────────────────────────────
-
-/**
- * Find pending referrals where the referred user has completed at least
- * one delivery. Credit the referrer with the referral reward amount.
- */
-async function processReferralRewards(): Promise<{ processed: number }> {
-  // Get reward amount from settings
-  let referralRewardKobo = 100000; // ₦1,000 default
-
-  try {
-    const settingsDoc = await firestore
-      .collection("settings")
-      .doc("app")
-      .get();
-    if (settingsDoc.exists) {
-      const settings = settingsDoc.data()!;
-      // `||` treated a configured 0 as absent, so setting the reward to zero
-      // to switch referrals off paid out the ₦1,000 default instead.
-      referralRewardKobo = Number(settings.referralRewardKobo ?? 100000);
-    }
-  } catch (error) {
-    logger.warn("Could not load app settings, using default reward");
-  }
-
-  // Find pending referrals
-  const pendingReferrals = await firestore
-    .collection("referrals")
-    .where("status", "==", "pending")
-    .get();
-
-  if (pendingReferrals.empty) {
-    return { processed: 0 };
-  }
-
-  let processed = 0;
-
-  for (const refDoc of pendingReferrals.docs) {
-    const refData = refDoc.data();
-    const referredId = refData.referredId as string;
-    const referrerId = refData.referrerId as string;
-
-    // Check if referred user has completed at least 1 order
-    const completedOrders = await firestore
-      .collection("orders")
-      .where("customerId", "==", referredId)
-      .where("status", "==", "delivered")
-      .limit(1)
-      .get();
-
-    if (completedOrders.empty) continue;
-
-    // Use a transaction to atomically check status and credit the referrer.
-    // This prevents double-crediting if the cron fires concurrently.
-    let alreadyRewarded = false;
-    await firestore.runTransaction(async (tx) => {
-      const freshSnap = await tx.get(refDoc.ref);
-      if (!freshSnap.exists || freshSnap.data()?.status !== "pending") {
-        alreadyRewarded = true;
-        return;
-      }
-      const userRef = firestore.collection("users").doc(referrerId);
-      tx.update(userRef, {
-        referralCredits: admin.firestore.FieldValue.increment(referralRewardKobo),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-      tx.update(refDoc.ref, {
-        status: "rewarded",
-        rewardedAt: admin.firestore.FieldValue.serverTimestamp(),
-        rewardAmount: referralRewardKobo,
-      });
-    });
-
-    if (alreadyRewarded) continue;
-
-    // Notify referrer
-    const rewardNaira = (referralRewardKobo / 100).toLocaleString("en-NG");
-
-    await storeNotification("users", referrerId, {
-      id: `referral_reward_${refDoc.id}`,
-      title: `₦${rewardNaira} Referral Bonus! 🎉`,
-      body: `Your friend completed their first delivery. ₦${rewardNaira} has been credited to your wallet!`,
-      type: "referral_reward",
-      data: { screen: "wallet" },
-    });
-
-    const tokens = await getPushTokens("users", referrerId);
-    if (tokens.length > 0) {
-      await sendToExpo(
-        tokens,
-        `₦${rewardNaira} Referral Bonus! 🎉`,
-        `Your friend completed their first delivery. ₦${rewardNaira} credited!`,
-        { screen: "wallet", type: "referral_reward" }
-      );
-    }
-
-    processed++;
-  }
-
-  logger.info(`🎁 Processed ${processed} referral rewards`);
-  return { processed };
 }
 
 // ── Cleanup Dispute Photos ──────────────────────────────────────────────────

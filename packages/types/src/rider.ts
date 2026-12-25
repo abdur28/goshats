@@ -56,6 +56,9 @@ export interface Rider {
   averageRating: number; // 1.0-5.0
   totalRatings: number;
 
+  // Set by the getMyReferrals Cloud Function the first time it is needed
+  referralCode?: string;
+
   // Push notifications
   fcmTokens: string[];
 
@@ -72,13 +75,14 @@ export interface Rider {
 /**
  * riders/{uid}/payoutDetails/{id}
  * Bank accounts added by the rider for receiving earnings.
- * accountNumber is AES-256-CBC encrypted client-side before storage.
+ * accountNumber is AES-256-CBC encrypted by the savePayoutDetail Cloud Function.
  */
 export interface PayoutDetail {
   id: string;
   bankName: string;
   bankCode: string;
-  accountNumber: string;  // stored as "ivHex:ciphertextHex" — encrypted
+  accountNumber: string;  // stored as "v2:ivHex:ciphertextHex" — encrypted
+  accountNumberLast4?: string; // for display; absent on accounts saved before server-side encryption
   accountName: string;    // verified account name from Paystack /bank/resolve
   isPrimary: boolean;
   paystackRecipientCode?: string | null; // set by Cloud Function when payout is created

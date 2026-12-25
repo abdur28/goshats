@@ -1,6 +1,6 @@
 import BottomSheet from "@gorhom/bottom-sheet";
 import type { Rider } from "@goshats/types";
-import { Avatar } from "@goshats/ui";
+import { Avatar, TAB_BAR_HEIGHT, tabBarBottom, useSheetKey } from "@goshats/ui";
 import { router } from "expo-router";
 import {
   Add,
@@ -11,8 +11,16 @@ import {
   SearchNormal1,
 } from "iconsax-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import MapView, { PROVIDER_GOOGLE } from "react-native-maps";
+import { ReduceMotion, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BottomSheetContent from "../../../components/home/BottomSheetContent";
 import RegionPickerModal from "../../../components/home/RegionPickerModal";
@@ -50,7 +58,38 @@ export default function HomeScreen() {
   const { userProfile } = useAuthStore();
   const bottomSheetRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
-  const snapPoints = useMemo(() => ["25%", "50%", "90%"], []);
+
+  // The collapsed sheet must show the whole booking card above the tab bar.
+  // A plain 25% left it partly behind the tabs, since they sit at a fixed
+  // offset from the bottom.
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const collapsedHeight = Math.max(
+    windowHeight * 0.25,
+    tabBarBottom(insets.bottom) +
+      TAB_BAR_HEIGHT +
+      40 + // drag handle and the content's top spacing
+      Math.max(48, 42 * fontScale) + 34 + // booking card: icon or two text lines, plus padding
+      16, // gap between the card and the tabs
+  );
+  const snapPoints = useMemo(
+    () => [
+      collapsedHeight,
+      Math.max(windowHeight * 0.5, collapsedHeight + 80),
+      Math.max(windowHeight * 0.9, collapsedHeight + 160),
+    ],
+    [collapsedHeight, windowHeight],
+  );
+
+  // Booking starts from this sheet, so it must never stay hidden: see
+  // useSheetKey for when it isn't drawn, and this for when it settles closed.
+  const sheetKey = useSheetKey();
+  const sheetIndex = useSharedValue(-1);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (sheetIndex.get() < 0) bottomSheetRef.current?.snapToIndex(0);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [sheetIndex]);
 
   // Location + riders
   const { location, heading } = useLocation();
@@ -260,7 +299,7 @@ export default function HomeScreen() {
         showsMyLocationButton={false}
         showsCompass={false}
         showsPointsOfInterests={false}
-        mapPadding={{ top: 180, bottom: 200, left: 0, right: 0 }}
+        mapPadding={{ top: 180, bottom: collapsedHeight, left: 0, right: 0 }}
         onPress={handleMapPress}
         onRegionChangeComplete={handleRegionChange}
       >
@@ -288,7 +327,7 @@ export default function HomeScreen() {
         <Pressable
           onPress={handleRecenter}
           className="absolute right-5 z-20 bg-white w-12 h-12 rounded-full items-center justify-center shadow-sm border border-gray-100 active:bg-gray-50"
-          style={{ bottom: 240 }}
+          style={{ bottom: collapsedHeight + 12 }}
         >
           <Gps size={22} color={COLORS.primary} variant="Bold" />
         </Pressable>
@@ -366,13 +405,20 @@ export default function HomeScreen() {
           rider={selectedRider}
           onBook={handleBookRider}
           onDismiss={clearSelectedRider}
+          bottomOffset={collapsedHeight + 22}
         />
       )}
 
       {/* Bottom Sheet */}
       <BottomSheet
+        key={sheetKey}
         ref={bottomSheetRef}
         index={0}
+        animatedIndex={sheetIndex}
+        animateOnMount={false}
+        // With system animations off, the library can skip a move and leave the
+        // sheet closed, so always run them.
+        overrideReduceMotion={ReduceMotion.Never}
         snapPoints={snapPoints}
         // v5 defaults this to true, which sizes the sheet from its content
         // and ignores the percentage snapPoints above. The content is a

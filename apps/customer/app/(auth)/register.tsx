@@ -1,6 +1,6 @@
 import { requestOTP, verifyOTP } from "@/lib/otp";
 import { Ionicons } from "@expo/vector-icons";
-import { createUser, registerWithEmail } from "@goshats/firebase";
+import { applyReferralCode, createUser, registerWithEmail } from "@goshats/firebase";
 import { countryFromPhone, registerSchema } from "@goshats/types";
 import { Button, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,6 +11,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -25,6 +26,7 @@ import { z } from "zod";
 const registerFormSchema = registerSchema
   .extend({
     confirmPassword: z.string().min(1, "Please confirm your password"),
+    referralCode: z.string().optional(),
   })
   .refine((d) => d.password === d.confirmPassword, {
     message: "Passwords do not match",
@@ -57,6 +59,20 @@ function getFirebaseErrorMessage(code: string): string {
       return "Password is too weak.";
     default:
       return "Something went wrong. Please try again.";
+  }
+}
+
+// The account already exists by the time the code is checked, so a wrong code
+// must not look like a failed signup. It can be entered again later.
+async function saveReferralCode(code?: string) {
+  if (!code?.trim()) return;
+  try {
+    await applyReferralCode(code);
+  } catch {
+    Alert.alert(
+      "Referral code not saved",
+      "Your account is ready. You can enter the code again in Profile, under Referrals & Rewards.",
+    );
   }
 }
 
@@ -192,6 +208,7 @@ export default function RegisterScreen() {
         notifySms: true,
         notifyNewsletter: true,
       });
+      await saveReferralCode(pendingData.referralCode);
       router.replace("/(tabs)/" as any);
     } catch (err: any) {
       setFirebaseError(getFirebaseErrorMessage(err?.code ?? ""));
@@ -371,6 +388,24 @@ export default function RegisterScreen() {
                     onBlur={onBlur}
                     value={value}
                     error={errors.confirmPassword?.message}
+                  />
+                )}
+              />
+
+              <Controller
+                control={control}
+                name="referralCode"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <Input
+                    label="Referral code (optional)"
+                    placeholder="Enter a code if you have one"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    maxLength={12}
+                    leftIcon="gift-outline"
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    value={value}
                   />
                 )}
               />

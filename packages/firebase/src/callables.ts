@@ -1,4 +1,5 @@
 import { httpsCallable } from "firebase/functions";
+import type { ReferralStatus } from "@goshats/types";
 import { functions } from "./config";
 
 export interface WithdrawalResult {
@@ -21,4 +22,58 @@ export async function requestWithdrawal(): Promise<WithdrawalResult> {
   );
   const result = await call();
   return result.data;
+}
+
+export interface SavePayoutDetailInput {
+  accountNumber: string;
+  bankCode: string;
+  bankName: string;
+}
+
+/**
+ * Saves a bank account for the signed-in rider. The number is verified and
+ * encrypted server-side; the app never holds the encryption key. Error messages
+ * are written for riders to read.
+ */
+export async function savePayoutDetail(
+  input: SavePayoutDetailInput
+): Promise<{ id: string }> {
+  const call = httpsCallable<SavePayoutDetailInput, { id: string }>(
+    functions,
+    "savePayoutDetail"
+  );
+  const result = await call(input);
+  return result.data;
+}
+
+export interface ReferralSummary {
+  code: string;
+  /** What the referrer earns per person. 0 means referrals are switched off. */
+  rewardKobo: number;
+  requiredTrips: number;
+  windowDays: number | null;
+  /** True while this account is new enough to enter somebody else's code. */
+  canEnterCode: boolean;
+  totalEarnedKobo: number;
+  referrals: {
+    id: string;
+    name: string;
+    status: ReferralStatus;
+    completedTrips: number | null;
+    rewardAmountKobo: number;
+  }[];
+}
+
+/** The signed-in user's code and the people they referred. */
+export async function getMyReferrals(): Promise<ReferralSummary> {
+  const call = httpsCallable<unknown, ReferralSummary>(functions, "getMyReferrals");
+  return (await call()).data;
+}
+
+/**
+ * Records who referred the signed-in account. Error messages are written for
+ * users to read.
+ */
+export async function applyReferralCode(code: string): Promise<void> {
+  await httpsCallable(functions, "applyReferralCode")({ code });
 }

@@ -10,7 +10,6 @@ export * from "./tracking";
 export * from "./chat";
 export * from "./ratings";
 export * from "./promos";
-export * from "./referrals";
 export * from "./notifications";
 export * from "./settings";
 export * from "./disputes";

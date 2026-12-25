@@ -41,6 +41,9 @@ export interface AppSettings {
   supportPhone: string;
   supportEmail: string;
   disputePhotoRetentionDays: number;
+  /** Credits a customer earns per referral. 0 switches it off. */
   referralRewardKobo: number;
+  /** Cash a rider earns per referral. Defaults to 100000; 0 switches it off. */
+  riderReferralRewardKobo?: number;
   updatedAt: Timestamp;
 }
