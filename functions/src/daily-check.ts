@@ -50,23 +50,16 @@ export const dailyCheck = onSchedule(
 
 // ── Cancel Stale Orders ─────────────────────────────────────────────────────
 
+/** How long a customer waits for the rider they picked to answer. */
+const ANSWER_WITHIN_MS = 5 * 60 * 1000;
+
 /**
- * Backstop for orders nobody accepts.
- *
- * The customer's tracking screen already cancels at 30 minutes, but that timer
- * only runs while the screen is mounted — closing the app clears it, and React
- * Native timers are unreliable in the background. The rider app independently
- * hides requests older than 30 minutes, so an unattended order became invisible
- * to every rider while still sitting `pending`, and the customer saw it as live
- * whenever they reopened the app.
- *
- * This used to run inside dailyCheck at 09:00, which meant a "30 minute" rule
- * could take almost a day to apply. Its own schedule keeps the two client-side
- * behaviours honest without waiting for the daily pass.
+ * Frees the customer when their rider doesn't answer. Only the server does
+ * this: phones can have the wrong time, and the app may be closed.
  */
 export const cancelStaleOrdersCheck = onSchedule(
   {
-    schedule: "every 15 minutes",
+    schedule: "every 1 minutes",
     timeZone: "Africa/Lagos",
     retryCount: 1,
   },
@@ -82,68 +75,47 @@ export const cancelStaleOrdersCheck = onSchedule(
   }
 );
 
-/**
- * Cancel orders that have been "pending" for more than 30 minutes
- * (no rider accepted them).
- */
-async function cancelStaleOrders(): Promise<{ cancelled: number }> {
-  const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000);
-
+export async function cancelStaleOrders(
+  now = Date.now()
+): Promise<{ cancelled: number }> {
   const staleOrders = await firestore
     .collection("orders")
     .where("status", "==", "pending")
-    .where("createdAt", "<", thirtyMinAgo)
+    .where("createdAt", "<", new Date(now - ANSWER_WITHIN_MS))
+    // Matches the existing status + createdAt index. Without it this query
+    // needs another one, and fails on the live database only.
+    .orderBy("createdAt", "desc")
     .get();
 
-  if (staleOrders.empty) {
-    logger.info("No stale orders found");
-    return { cancelled: 0 };
-  }
+  const results = await Promise.allSettled(
+    staleOrders.docs.map((doc) =>
+      firestore.runTransaction(async (tx) => {
+        // The rider may have accepted since the query; that always wins.
+        if ((await tx.get(doc.ref)).data()?.status !== "pending") return false;
+        tx.update(doc.ref, {
+          status: "cancelled",
+          cancellationReason: "The rider didn't answer — automatically cancelled",
+          timeline: admin.firestore.FieldValue.arrayUnion({
+            status: "cancelled",
+            timestamp: new Date(),
+            // onOrderStatusChanged recognises a missed request by this prefix.
+            note: "Auto-cancelled: the rider did not answer within 5 minutes",
+          }),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return true;
+      })
+    )
+  );
 
-  let cancelled = 0;
-  const batch = firestore.batch();
-
-  for (const doc of staleOrders.docs) {
-    batch.update(doc.ref, {
-      status: "cancelled",
-      cancellationReason: "No rider available — automatically cancelled",
-      timeline: admin.firestore.FieldValue.arrayUnion({
-        status: "cancelled",
-        timestamp: new Date(),
-        note: "Auto-cancelled: no rider accepted within 30 minutes",
-      }),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-
-    // Notify customer
-    const orderData = doc.data();
-    const customerId = orderData.customerId as string;
-
-    await storeNotification("users", customerId, {
-      id: `auto_cancel_${doc.id}`,
-      title: "Order Auto-Cancelled",
-      body: "No riders were available to accept your order. Please try again.",
-      type: "order_update",
-      data: { orderId: doc.id, screen: "orders" },
-    });
-
-    const tokens = await getPushTokens("users", customerId);
-    if (tokens.length > 0) {
-      await sendToExpo(
-        tokens,
-        "Order Auto-Cancelled",
-        "No riders were available. Please try again.",
-        { orderId: doc.id, type: "order_update" }
-      );
+  for (const r of results) {
+    if (r.status === "rejected") {
+      logger.warn("cancelStaleOrders: order failed", { error: String(r.reason) });
     }
-
-    cancelled++;
   }
-
-  await batch.commit();
-  logger.info(`📋 Cancelled ${cancelled} stale orders`);
-
-  return { cancelled };
+  return {
+    cancelled: results.filter((r) => r.status === "fulfilled" && r.value).length,
+  };
 }
 
 // ── Cleanup Invalid Tokens ──────────────────────────────────────────────────

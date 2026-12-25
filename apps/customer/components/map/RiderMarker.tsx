@@ -18,14 +18,14 @@ const TIER_COLORS = {
 } as const;
 
 function RiderMarkerComponent({ rider, onPress }: RiderMarkerProps) {
-  if (!rider.currentLocation) return null;
-
   // Allow one re-render for icon font to load, then stop tracking
   const [track, setTrack] = useState(true);
   useEffect(() => {
     const t = setTimeout(() => setTrack(false), 500);
     return () => clearTimeout(t);
   }, []);
+
+  if (!rider.currentLocation) return null;
 
   const tierColor = TIER_COLORS[rider.tier] ?? TIER_COLORS.standard;
   const isBike =

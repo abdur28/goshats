@@ -33,7 +33,14 @@ export interface Rider {
   geohash: string | null;
 
   // Availability
+  // The rider's own choice (the switch). Absent until an app from 1.3.0 on
+  // writes it; read it as `wantsOnline ?? isOnline`.
+  wantsOnline?: boolean;
+  // Whether customers can see them: wantsOnline AND the phone reported lately.
   isOnline: boolean;
+  lastSeenAt?: Timestamp | null;
+  // Why the server switched the rider off; null once they go online again.
+  offlineReason?: "unreachable" | "missed_request" | null;
   isAvailable: boolean; // false when actively on a delivery
 
   // Single-device session enforcement: id of the device currently holding the

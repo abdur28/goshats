@@ -8,7 +8,7 @@
  *   referrals       — Referral codes and rewards, customers and riders
  *   calls           — In-app voice calls between customer and rider
  *   daily-check     — Scheduled maintenance (09:00 WAT daily)
- *   rider-presence  — RTDB → Firestore presence mirror
+ *   rider-presence  — Hides and switches off riders whose phone went silent
  */
 
 // Notification triggers
@@ -34,5 +34,5 @@ export { registerCallDevice, startCall, joinCall, endCall, declineCall } from ".
 // Scheduled maintenance
 export { dailyCheck, cancelStaleOrdersCheck } from "./daily-check";
 
-// Rider presence mirror (RTDB → Firestore)
-export { mirrorRiderPresence } from "./rider-presence";
+// Rider presence: who customers can see and book
+export { mirrorRiderPresence, riderPresenceSweep } from "./rider-presence";

@@ -6,6 +6,7 @@
   "types": "./src/index.ts",
   "peerDependencies": {
     "@expo/vector-icons": "*",
+    "expo-location": "*",
     "nativewind": "^4.0.0",
     "react": "*",
     "react-native": "*",

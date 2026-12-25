@@ -121,53 +121,6 @@ export default function TrackingScreen() {
     router.replace("/(tabs)" as any);
   };
 
-  // 30-minute auto-cancellation for pending orders
-  useEffect(() => {
-    if (!order || order.status !== "pending") return;
-
-    const createdAt = order.createdAt;
-    let createdTime = 0;
-    if (createdAt && typeof (createdAt as any).toMillis === "function") {
-      createdTime = (createdAt as any).toMillis();
-    } else if (createdAt instanceof Date) {
-      createdTime = createdAt.getTime();
-    }
-
-    if (!createdTime) return;
-
-    // `NodeJS.Timeout` is not available in React Native's type environment
-    // (no @types/node). Infer it from setTimeout instead.
-    let timer: ReturnType<typeof setTimeout>;
-
-    const checkTime = async () => {
-      const elapsed = Date.now() - createdTime;
-      const thirtyMins = 30 * 60 * 1000;
-
-      if (elapsed >= thirtyMins) {
-        try {
-          await cancelOrder(order.id, "No rider available within 30 minutes");
-          Alert.alert(
-            "Order Auto-Cancelled",
-            "No riders were available to accept your order. Please try again later."
-          );
-        } catch {
-          Alert.alert(
-            "Cancellation Failed",
-            "Your order could not be auto-cancelled. Please contact support."
-          );
-        }
-      } else {
-        timer = setTimeout(checkTime, thirtyMins - elapsed);
-      }
-    };
-
-    checkTime();
-
-    return () => {
-      if (timer) clearTimeout(timer);
-    };
-  }, [order, order?.status, order?.createdAt, order?.id]);
-
   if (isLoading) {
     return (
       <SafeAreaView

@@ -7,20 +7,22 @@ import UserLocationMarker from "@/components/map/UserLocationMarker";
 import { COLORS } from "@/constants/theme";
 import { useIncomingRequests } from "@/hooks/use-incoming-requests";
 import { useLocation } from "@/hooks/use-location";
-import { useLocationBroadcast } from "@/hooks/use-location-broadcast";
 import { useNotifications } from "@/hooks/use-notifications";
+import { getDirectionsWithCoordinates } from "@/lib/maps";
+import { ensureLocationReady } from "@/lib/location-permission";
 import { useAuthStore } from "@/store/auth-store";
 import { useDeliveryStore } from "@/store/delivery-store";
 import BottomSheet from "@gorhom/bottom-sheet";
 import {
   acceptOrder,
+  getOrder,
   cancelOrder,
   updateConditionAtPickup,
   updateOrderStatus,
 } from "@goshats/firebase/src/firestore/orders";
-import { updateAvailability } from "@goshats/firebase/src/firestore/riders";
+import { setRiderOnline } from "@goshats/firebase/src/firestore/riders";
 import type { ConditionAtPickup, Order, OrderStatus } from "@goshats/types";
-import { Avatar, TAB_BAR_HEIGHT, tabBarBottom, useSheetKey } from "@goshats/ui";
+import { Avatar, TAB_BAR_HEIGHT, tabBarBottom, useLiveRoute, useSheetKey } from "@goshats/ui";
 import { router } from "expo-router";
 import { Gps, Notification } from "iconsax-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -50,7 +52,7 @@ function getGreeting(): string {
 
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
-  const { user, riderProfile, setRiderProfile } = useAuthStore();
+  const { user, riderProfile } = useAuthStore();
   const { activeOrder, clearDelivery } = useDeliveryStore();
   const { unreadCount } = useNotifications();
   const bottomSheetRef = useRef<BottomSheet>(null);
@@ -90,25 +92,24 @@ export default function DashboardScreen() {
   const sheetKey = useSheetKey();
 
   const [showRecenter, setShowRecenter] = useState(false);
-  const [isOnline, setIsOnline] = useState(!!riderProfile?.isOnline);
-
-  // Keep the local toggle in sync with Firestore changes (mirror CF flips,
-  // CF-driven isAvailable updates, admin actions, etc.) so the UI never lies.
-  useEffect(() => {
-    setIsOnline(!!riderProfile?.isOnline);
-  }, [riderProfile?.isOnline]);
+  // The switch shows the rider's own choice. Losing the network for a while
+  // hides them from customers (isOnline) but never flips this.
+  const wantsOnline = !!(riderProfile?.wantsOnline ?? riderProfile?.isOnline);
+  // What was just tapped, until the record catches up.
+  const [tapped, setTapped] = useState<boolean | null>(null);
+  const isOnline = tapped ?? wantsOnline;
   const [selectedRoute, setSelectedRoute] = useState<RoutePoints>(null);
-  const [deliveryComplete, setDeliveryComplete] = useState(false);
+  const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
   const hasAnimatedRef = useRef(false);
   const prevRequestCount = useRef(0);
   const prevActiveOrderRef = useRef<Order | null>(null);
+  const cancelledByMeRef = useRef<string | null>(null);
 
   const { location } = useLocation();
-  const { isBroadcasting, start, stop } = useLocationBroadcast();
   const { requests, dismissRequest } = useIncomingRequests(isOnline);
 
   // Derive dashboard mode
-  const mode: DashboardMode = deliveryComplete
+  const mode: DashboardMode = completedOrder
     ? "complete"
     : activeOrder
       ? "delivery"
@@ -118,25 +119,14 @@ export default function DashboardScreen() {
           ? "online"
           : "offline";
 
-  // Compute map route based on delivery state
-  const deliveryRoute: RoutePoints = useMemo(() => {
-    if (!activeOrder) return null;
-    const pickup = activeOrder.pickup?.location;
-    const dropoff = activeOrder.dropoff?.location;
-    if (!pickup || !dropoff) return null;
-
-    const status = activeOrder.status;
-    if (status === "accepted" || status === "arrived_pickup") {
-      // Route: rider's current location → pickup
-      if (!location) return null;
-      return { pickup: location, dropoff: pickup };
-    }
-    if (status === "picked_up" || status === "in_transit") {
-      // Route: pickup → dropoff
-      return { pickup, dropoff };
-    }
-    return null;
-  }, [activeOrder, location]);
+  // Where the rider is heading now: the pickup, then the dropoff.
+  const goingToPickup =
+    activeOrder?.status === "accepted" || activeOrder?.status === "arrived_pickup";
+  const target =
+    (goingToPickup ? activeOrder?.pickup : activeOrder?.dropoff)?.location ?? null;
+  const liveRoute = useLiveRoute(location, target, getDirectionsWithCoordinates);
+  const deliveryRoute: RoutePoints =
+    location && target ? { pickup: location, dropoff: target } : null;
 
   // The route to show on map: delivery route takes priority over preview
   const mapRoute = deliveryRoute ?? selectedRoute;
@@ -182,48 +172,57 @@ export default function DashboardScreen() {
         animated: true,
       },
     );
-  }, [activeOrder?.status]);
+    // Once per leg, and as soon as the first location is known; not at every
+    // move, or the rider could never look around on the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeOrder?.id, goingToPickup, !!deliveryRoute]);
 
-  // Detect delivery completion: activeOrder goes non-null → null
+  // An order that stops being active was either delivered or cancelled, and only
+  // the order itself says which.
   useEffect(() => {
     if (activeOrder) {
       prevActiveOrderRef.current = activeOrder;
-      setDeliveryComplete(false);
-    } else if (prevActiveOrderRef.current) {
-      setDeliveryComplete(true);
+      setCompletedOrder(null);
+      return;
     }
+    const ended = prevActiveOrderRef.current;
+    prevActiveOrderRef.current = null;
+    if (!ended) return;
+
+    getOrder(ended.id)
+      .then((order) => {
+        // The next delivery may have started while this was loading.
+        if (!order || prevActiveOrderRef.current) return;
+        if (order.status === "delivered") {
+          setCompletedOrder(order);
+        } else if (order.status === "cancelled" && cancelledByMeRef.current !== order.id) {
+          Alert.alert(
+            "Delivery cancelled",
+            "This delivery was cancelled. You don't need to continue with it.",
+          );
+        }
+      })
+      .catch(() => {});
   }, [activeOrder]);
 
   // ── Handlers ──
 
   const handleToggleOnline = async (value: boolean) => {
-    setIsOnline(value);
-    if (!value) setSelectedRoute(null);
-    if (riderProfile) {
-      setRiderProfile({ ...riderProfile, isOnline: value, isAvailable: value });
-    }
     if (!user?.uid) return;
+    setTapped(value);
+    if (!value) setSelectedRoute(null);
     try {
-      if (value) {
-        start();
-        await updateAvailability(user.uid, true, true);
-      } else {
-        stop();
-        await updateAvailability(user.uid, false, false);
-      }
+      if (value && !(await ensureLocationReady())) return;
+      await setRiderOnline(user.uid, value, !!activeOrder);
     } catch {
-      // silent
+      Alert.alert(
+        value ? "Couldn't go online" : "Couldn't go offline",
+        "Please check your connection and try again.",
+      );
+    } finally {
+      setTapped(null);
     }
   };
-
-  useEffect(() => {
-    // Broadcast location whenever rider is online OR has an active delivery
-    // (delivery covers the cold-launch-after-force-quit case where the local
-    // toggle is stale-false but the customer's tracking map needs live updates).
-    const shouldBroadcast = isOnline || !!activeOrder;
-    if (shouldBroadcast && !isBroadcasting) start();
-    else if (!shouldBroadcast && isBroadcasting) stop();
-  }, [isOnline, activeOrder, isBroadcasting, start, stop]);
 
   const handleRegionChange = useCallback(
     (region: { latitude: number; longitude: number }) => {
@@ -284,7 +283,10 @@ export default function DashboardScreen() {
         setSelectedRoute(null);
         bottomSheetRef.current?.snapToIndex(1);
       } catch {
-        // silent
+        Alert.alert(
+          "Couldn't accept",
+          "This request may have been cancelled. Please check your connection and try again.",
+        );
       }
     },
     [user?.uid, dismissRequest],
@@ -348,9 +350,11 @@ export default function DashboardScreen() {
           text: "Cancel delivery",
           style: "destructive",
           onPress: async () => {
+            cancelledByMeRef.current = activeOrder.id;
             try {
               await cancelOrder(activeOrder.id, "Rider cancelled — payment unresolved");
             } catch {
+              cancelledByMeRef.current = null;
               Alert.alert(
                 "Couldn't cancel",
                 "Please check your connection and try again.",
@@ -368,7 +372,10 @@ export default function DashboardScreen() {
       try {
         await updateOrderStatus(activeOrder.id, nextStatus);
       } catch {
-        // silent
+        Alert.alert(
+          "Couldn't update the delivery",
+          "Please check your connection and try again.",
+        );
       }
     },
     [activeOrder],
@@ -381,15 +388,17 @@ export default function DashboardScreen() {
         await updateConditionAtPickup(activeOrder.id, condition);
         await updateOrderStatus(activeOrder.id, "picked_up");
       } catch {
-        // silent
+        Alert.alert(
+          "Couldn't update the delivery",
+          "Please check your connection and try again.",
+        );
       }
     },
     [activeOrder],
   );
 
   const handleDeliveryDone = useCallback(() => {
-    setDeliveryComplete(false);
-    prevActiveOrderRef.current = null;
+    setCompletedOrder(null);
     clearDelivery();
     setSelectedRoute(null);
   }, [clearDelivery]);
@@ -420,7 +429,7 @@ export default function DashboardScreen() {
         onPanDrag={() => bottomSheetRef.current?.snapToIndex(0)}
         onRegionChangeComplete={handleRegionChange}
       >
-        {location && !deliveryRoute && (
+        {location && (
           <UserLocationMarker
             latitude={location.latitude}
             longitude={location.longitude}
@@ -430,6 +439,8 @@ export default function DashboardScreen() {
           <RoutePolyline
             pickup={mapRoute.pickup}
             dropoff={mapRoute.dropoff}
+            route={deliveryRoute ? liveRoute : undefined}
+            hidePickupMarker={!!deliveryRoute}
             showInfoChip
           />
         )}
@@ -553,6 +564,8 @@ export default function DashboardScreen() {
           mode={mode}
           isOnline={isOnline}
           onToggle={handleToggleOnline}
+          offlineReason={riderProfile?.offlineReason}
+          onFixLocation={() => void ensureLocationReady()}
           requests={requests}
           onAccept={handleAccept}
           onReject={handleReject}
@@ -567,10 +580,8 @@ export default function DashboardScreen() {
           onCancelDelivery={handleCancelDelivery}
           onDeliveryDone={handleDeliveryDone}
           completedEarningsKobo={
-            prevActiveOrderRef.current
-              ? (prevActiveOrderRef.current.fareAmountKobo ?? 0) +
-                (prevActiveOrderRef.current.tipAmountKobo ?? 0)
-              : 0
+            (completedOrder?.fareAmountKobo ?? 0) +
+            (completedOrder?.tipAmountKobo ?? 0)
           }
         />
       </BottomSheet>

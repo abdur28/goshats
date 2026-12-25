@@ -13,12 +13,12 @@ import { useAuthStore } from "@/store/auth-store";
 
 export function useIncomingRequests(isOnline?: boolean) {
   const user = useAuthStore((s) => s.user);
-  const riderProfile = useAuthStore((s) => s.riderProfile);
+  const approved = useAuthStore((s) => s.riderProfile?.status === "approved");
   const [requests, setRequests] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (!isOnline || !user || !riderProfile || riderProfile.status !== "approved") {
+    if (!isOnline || !user || !approved) {
       setRequests([]);
       setIsLoading(false);
       return;
@@ -33,28 +33,16 @@ export function useIncomingRequests(isOnline?: boolean) {
     );
 
     const unsubscribe = onSnapshot(q, (snap) => {
-      const now = Date.now();
-      const thirtyMins = 30 * 60 * 1000;
-
-      const orders = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }) as Order)
-        .filter((o) => {
-          // Hide pending orders older than 30 mins
-          let time = 0;
-          if (o.createdAt && (o.createdAt as any).toMillis) {
-            time = (o.createdAt as any).toMillis();
-          } else if (o.createdAt instanceof Date) {
-            time = o.createdAt.getTime();
-          }
-          return time === 0 || now - time < thirtyMins;
-        });
+      // No age check here: the server cancels unanswered requests, and a phone
+      // with the wrong time would hide good ones.
+      const orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Order);
 
       setRequests(orders);
       setIsLoading(false);
     });
 
     return () => unsubscribe();
-  }, [user, riderProfile, isOnline]);
+  }, [user, approved, isOnline]);
 
   const dismissRequest = (id: string) => {
     setRequests((prev) => prev.filter((r) => r.id !== id));

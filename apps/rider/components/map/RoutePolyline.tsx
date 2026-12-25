@@ -1,6 +1,7 @@
 import { COLORS } from "@/constants/theme";
 import { formatDistance, formatDuration } from "@/lib/format";
 import { getDirectionsWithCoordinates } from "@/lib/maps";
+import type { Route } from "@goshats/ui";
 import { Location } from "iconsax-react-native";
 import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
@@ -10,6 +11,8 @@ interface RoutePolylineProps {
   pickup: { latitude: number; longitude: number };
   dropoff: { latitude: number; longitude: number };
   waypoints?: { latitude: number; longitude: number }[];
+  /** Draws this route instead of fetching one; null while it is on its way. */
+  route?: Route | null;
   showInfoChip?: boolean;
   hidePickupMarker?: boolean;
   onRouteInfo?: (info: {
@@ -22,19 +25,18 @@ export default function RoutePolyline({
   pickup,
   dropoff,
   waypoints,
+  route,
   showInfoChip = true,
   hidePickupMarker = false,
   onRouteInfo,
 }: RoutePolylineProps) {
-  const [coordinates, setCoordinates] = useState<
-    { latitude: number; longitude: number }[]
-  >([]);
-  const [routeInfo, setRouteInfo] = useState<{
-    distanceMeters: number;
-    durationSeconds: number;
-  } | null>(null);
+  const [fetched, setFetched] = useState<Route | null>(null);
+  const given = route !== undefined;
+  const routeInfo = given ? route : fetched;
+  const coordinates = routeInfo?.coordinates ?? [];
 
   useEffect(() => {
+    if (given) return;
     let cancelled = false;
 
     (async () => {
@@ -44,11 +46,7 @@ export default function RoutePolyline({
         waypoints,
       );
       if (!cancelled && result) {
-        setCoordinates(result.coordinates);
-        setRouteInfo({
-          distanceMeters: result.distanceMeters,
-          durationSeconds: result.durationSeconds,
-        });
+        setFetched(result);
         onRouteInfo?.({
           distanceMeters: result.distanceMeters,
           durationSeconds: result.durationSeconds,
@@ -59,7 +57,7 @@ export default function RoutePolyline({
     return () => {
       cancelled = true;
     };
-  }, [pickup.latitude, pickup.longitude, dropoff.latitude, dropoff.longitude]);
+  }, [given, pickup.latitude, pickup.longitude, dropoff.latitude, dropoff.longitude]);
 
   return (
     <>

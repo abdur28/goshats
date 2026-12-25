@@ -1,76 +1,46 @@
-import { useEffect, useCallback, useRef } from "react";
-import * as Location from "expo-location";
 import { useLocationStore } from "@/store/location-store";
+import { watchLocation } from "@goshats/ui";
+import * as Location from "expo-location";
+import { useEffect } from "react";
 
+async function describePlace(latitude: number, longitude: number) {
+  const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
+  if (!place) return null;
+  return [place.name, place.district || place.subregion, place.city]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** The customer's own location while the app is open. */
 export function useLocation() {
-  const store = useLocationStore();
-  const hasGeocodedRef = useRef(false);
-
-  const requestPermission = useCallback(async () => {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    const granted = status === "granted";
-    store.setHasPermission(granted);
-    return granted;
-  }, []);
+  const location = useLocationStore((s) => s.currentLocation);
+  const address = useLocationStore((s) => s.currentAddress);
+  const heading = useLocationStore((s) => s.heading);
+  const hasPermission = useLocationStore((s) => s.hasPermission);
 
   useEffect(() => {
-    let subscription: Location.LocationSubscription | null = null;
+    const store = useLocationStore.getState();
+    let described = false;
 
-    (async () => {
-      const granted = await requestPermission();
-      if (!granted) return;
+    return watchLocation(
+      ({ coords }) => {
+        const { latitude, longitude, heading: direction } = coords;
+        store.setCurrentLocation(latitude, longitude);
+        // Negative means unknown.
+        if (direction != null && direction >= 0) store.setHeading(direction);
 
-      subscription = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.Balanced,
-          distanceInterval: 50,
-        },
-        async (location) => {
-          const { latitude, longitude, heading } = location.coords;
-
-          store.setCurrentLocation(latitude, longitude);
-          store.setIsWatching(true);
-
-          // Track heading for directional markers
-          if (heading != null && heading >= 0) {
-            store.setHeading(heading);
-          }
-
-          // Reverse geocode on first position only
-          if (!hasGeocodedRef.current) {
-            hasGeocodedRef.current = true;
-            try {
-              const [result] = await Location.reverseGeocodeAsync({
-                latitude,
-                longitude,
-              });
-              if (result) {
-                const parts = [
-                  result.name,
-                  result.district || result.subregion,
-                  result.city,
-                ].filter(Boolean);
-                store.setCurrentAddress(parts.join(", "));
-              }
-            } catch {
-              // Reverse geocoding can fail silently
-            }
-          }
-        }
-      );
-    })();
-
-    return () => {
-      subscription?.remove();
-      store.setIsWatching(false);
-    };
+        if (described) return;
+        described = true;
+        describePlace(latitude, longitude)
+          .then((text) => text && store.setCurrentAddress(text))
+          .catch(() => {
+            described = false; // no connection yet; try with the next location
+          });
+      },
+      store.setHasPermission,
+      20,
+    );
   }, []);
 
-  return {
-    location: store.currentLocation,
-    address: store.currentAddress,
-    heading: store.heading,
-    hasPermission: store.hasPermission,
-    requestPermission,
-  };
+  return { location, address, heading, hasPermission };
 }

@@ -1,49 +1,19 @@
-import { useEffect, useCallback } from "react";
-import * as Location from "expo-location";
 import { useLocationStore } from "@/store/location-store";
+import { watchLocation } from "@goshats/ui";
+import { useEffect } from "react";
 
+/** This phone's own location, for the map, while the app is open. */
 export function useLocation() {
-  const store = useLocationStore();
-
-  const requestPermission = useCallback(async () => {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    const granted = status === "granted";
-    store.setHasPermission(granted);
-    return granted;
-  }, []);
+  const location = useLocationStore((s) => s.currentLocation);
 
   useEffect(() => {
-    let subscription: Location.LocationSubscription | null = null;
-
-    (async () => {
-      const granted = await requestPermission();
-      if (!granted) return;
-
-      subscription = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.High,
-          distanceInterval: 20,
-        },
-        (location) => {
-          store.setCurrentLocation(
-            location.coords.latitude,
-            location.coords.longitude
-          );
-          store.setIsWatching(true);
-        }
-      );
-    })();
-
-    return () => {
-      subscription?.remove();
-      store.setIsWatching(false);
-    };
+    const { setCurrentLocation, setHasPermission } = useLocationStore.getState();
+    return watchLocation(
+      ({ coords }) => setCurrentLocation(coords.latitude, coords.longitude),
+      setHasPermission,
+      10,
+    );
   }, []);
 
-  return {
-    location: store.currentLocation,
-    address: store.currentAddress,
-    hasPermission: store.hasPermission,
-    requestPermission,
-  };
+  return { location };
 }

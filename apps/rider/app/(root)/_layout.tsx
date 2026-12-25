@@ -1,29 +1,36 @@
 import { NotificationProvider } from "@/context/NotificationContext";
 import { useActiveOrder } from "@/hooks/use-active-order";
-import { usePresence } from "@/hooks/use-presence";
+import { useRiderTracking } from "@/hooks/use-rider-tracking";
 import { getSessionId } from "@/lib/session-id";
 import { useAuthStore } from "@/store/auth-store";
 import { CallHost } from "@goshats/calls";
 import { listenToRider, signOutUser } from "@goshats/firebase";
+import type { Rider } from "@goshats/types";
 import { Redirect, Stack } from "expo-router";
 import { useEffect } from "react";
+
+/** Everything about the rider except what changes with every location report. */
+function profileKey(rider: Rider): string {
+  const { currentLocation, geohash, lastSeenAt, updatedAt, ...rest } = rider;
+  return JSON.stringify(rest);
+}
 
 export default function RootGroupLayout() {
   const { isAuthenticated, authInitialized, riderProfile, user, setRiderProfile, clearAuth } =
     useAuthStore();
   // Active-order subscription mounts here (not dashboard) so the delivery store
-  // is populated immediately on launch, before usePresence decides whether to
-  // suppress its inactivity timer or override the offline toggle.
+  // is populated immediately on launch, on whichever screen the app opens.
   useActiveOrder();
-  usePresence();
+  useRiderTracking();
 
   // Live rider-profile listener: keeps local store in sync with Firestore
-  // (e.g. mirror CF flipping isOnline, isAvailable lifecycle from CF, admin
+  // (e.g. the server taking the rider offline, isAvailable lifecycle, admin
   // status changes). Also enforces single-device sessions: if the
   // activeDeviceId field stops matching this session, sign out.
   useEffect(() => {
     if (!user?.uid) return;
     const ourSessionId = getSessionId();
+    let lastShown = "";
     const unsubscribe = listenToRider(user.uid, async (rider) => {
       if (!rider) return;
 
@@ -37,6 +44,11 @@ export default function RootGroupLayout() {
         return;
       }
 
+      // The rider's own location reports come back through this listener every
+      // few seconds. No screen shows them, so don't redraw the app for them.
+      const shown = profileKey(rider);
+      if (shown === lastShown && useAuthStore.getState().riderProfile) return;
+      lastShown = shown;
       setRiderProfile(rider);
     });
     return () => unsubscribe();

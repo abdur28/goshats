@@ -69,58 +69,93 @@ export async function getNearbyRiders(
   const radiusM = radiusKm * 1000;
   const bounds = geohashQueryBounds(center, radiusM);
 
-  const riders: Rider[] = [];
+  const snaps = await Promise.all(
+    bounds.map((b) =>
+      getDocs(
+        query(
+          collection(db, "riders"),
+          where("isOnline", "==", true),
+          where("isAvailable", "==", true),
+          where("status", "==", "approved"),
+          orderBy("geohash"),
+          where("geohash", ">=", b[0]),
+          where("geohash", "<=", b[1])
+        )
+      )
+    )
+  );
 
-  for (const b of bounds) {
-    const q = query(
-      collection(db, "riders"),
-      where("isOnline", "==", true),
-      where("isAvailable", "==", true),
-      where("status", "==", "approved"),
-      orderBy("geohash"),
-      where("geohash", ">=", b[0]),
-      where("geohash", "<=", b[1])
-    );
-
-    const snap = await getDocs(q);
-    for (const d of snap.docs) {
-      const rider = { uid: d.id, ...d.data() } as Rider;
-      if (rider.currentLocation) {
-        const dist = distanceBetween(
-          [rider.currentLocation.latitude, rider.currentLocation.longitude],
-          center
-        );
-        if (dist <= radiusKm) {
-          riders.push(rider);
-        }
-      }
-    }
+  const riders = new Map<string, Rider>();
+  for (const d of snaps.flatMap((s) => s.docs)) {
+    const rider = { uid: d.id, ...d.data() } as Rider;
+    if (!rider.currentLocation) continue;
+    const { latitude: lat, longitude: lng } = rider.currentLocation;
+    if (distanceBetween([lat, lng], center) <= radiusKm) riders.set(rider.uid, rider);
   }
-
-  return riders;
+  return [...riders.values()];
 }
 
-export async function updateRiderLocation(
-  uid: string,
-  latitude: number,
-  longitude: number
-): Promise<void> {
-  const geohash = geohashForLocation([latitude, longitude]);
-  await updateDoc(doc(db, "riders", uid), {
-    currentLocation: new GeoPoint(latitude, longitude),
-    geohash,
-    updatedAt: serverTimestamp(),
-  });
+export interface RiderReport {
+  uid: string;
+  /** Whether customers may book the rider: false when only finishing a delivery. */
+  isOnline: boolean;
+  /** Left out when there is no trustworthy fix; the report still says "I'm here". */
+  position?: {
+    latitude: number;
+    longitude: number;
+    headingDegrees: number;
+    speedKmh: number;
+  };
+  /** The delivery whose customer is watching, if any. */
+  orderId?: string | null;
 }
 
-export async function updateAvailability(
-  uid: string,
-  isOnline: boolean,
-  isAvailable: boolean
-): Promise<void> {
-  await updateDoc(doc(db, "riders", uid), {
+/**
+ * The rider app's regular "I'm here": refreshes lastSeenAt and, with a position,
+ * the rider's place on the map and the customer's live tracking.
+ */
+export async function reportRider({
+  uid,
+  isOnline,
+  position,
+  orderId,
+}: RiderReport): Promise<void> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, "riders", uid), {
     isOnline,
-    isAvailable,
+    lastSeenAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...(position && {
+      currentLocation: new GeoPoint(position.latitude, position.longitude),
+      geohash: geohashForLocation([position.latitude, position.longitude]),
+    }),
+  });
+  if (position && orderId) {
+    batch.set(doc(collection(db, "orders", orderId, "tracking")), {
+      location: { latitude: position.latitude, longitude: position.longitude },
+      headingDegrees: position.headingDegrees,
+      speedKmh: position.speedKmh,
+      timestamp: serverTimestamp(),
+    });
+  }
+  await batch.commit();
+}
+
+/**
+ * Records the rider's own choice to work or stop. While they are on a delivery
+ * they must not become bookable, whatever the switch says.
+ */
+export async function setRiderOnline(
+  uid: string,
+  online: boolean,
+  onDelivery = false
+): Promise<void> {
+  await updateDoc(doc(db, "riders", uid), {
+    wantsOnline: online,
+    isOnline: online,
+    isAvailable: online && !onDelivery,
+    offlineReason: null,
+    ...(online && { lastSeenAt: serverTimestamp() }),
     updatedAt: serverTimestamp(),
   });
 }

@@ -54,11 +54,13 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow GoShats Rider to use your location to broadcast your position during deliveries.",
-          "locationAlwaysAndWhenInUsePermission": "Allow GoShats Rider to always use your location so your position can be broadcast to customers during active deliveries, even when the app is in the background.",
-          "locationAlwaysPermission": "Allow GoShats Rider to always use your location so your position can be broadcast to customers during active deliveries, even when the app is in the background.",
-          "isAndroidBackgroundLocationEnabled": true,
-          "isAndroidForegroundServiceEnabled": true
+          "locationWhenInUsePermission": "GoShats Rider uses your location while you are online or on a delivery, so nearby customers can book you and follow their package. For example, a customer sees you move on the map on the way to them.",
+          "locationAlwaysAndWhenInUsePermission": "GoShats Rider uses your location while you are online or on a delivery, so nearby customers can book you and follow their package. For example, a customer sees you move on the map on the way to them.",
+          "locationAlwaysPermission": "GoShats Rider uses your location while you are online or on a delivery, so nearby customers can book you and follow their package. For example, a customer sees you move on the map on the way to them.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": true,
+          "androidForegroundServiceIcon": "./assets/icons/notification-icon.png"
         }
       ],
       [

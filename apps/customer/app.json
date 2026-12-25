@@ -56,7 +56,8 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "GoShats uses your location to show nearby riders and delivery services on the map. For example, your current position is used to calculate pickup distances and estimated delivery times.",
-          "locationAlwaysAndWhenInUsePermission": "GoShats uses your location in the background to provide real-time delivery tracking updates. For example, your rider can see your position to navigate to your delivery address, even when the app is not in the foreground."
+          "locationAlwaysAndWhenInUsePermission": "GoShats uses your location to show nearby riders and delivery services on the map. For example, your current position is used to calculate pickup distances and estimated delivery times.",
+          "locationAlwaysPermission": "GoShats uses your location to show nearby riders and delivery services on the map. For example, your current position is used to calculate pickup distances and estimated delivery times."
         }
       ],
       [

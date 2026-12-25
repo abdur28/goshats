@@ -13,6 +13,7 @@ import {
   getPaymentMethods,
   getPromoCode,
   getPromoUsage,
+  getRider,
 } from "@goshats/firebase";
 import type { PaymentMethod } from "@goshats/types";
 import { Header, KeyboardAvoidingView } from "@goshats/ui";
@@ -188,6 +189,18 @@ export default function SummaryScreen() {
 
     setIsSubmitting(true);
     try {
+      // An order goes to this one rider only, so booking someone who has just
+      // left would keep the customer waiting for nobody.
+      const rider = await getRider(selectedRiderId);
+      if (!rider?.isOnline || !rider.isAvailable) {
+        Alert.alert(
+          "Rider no longer available",
+          "This rider just went offline or took another delivery. Please choose another rider.",
+          [{ text: "Choose rider", onPress: () => router.back() }],
+        );
+        return;
+      }
+
       const orderId = await createOrder({
         customerId: user.uid,
         riderId: selectedRiderId,

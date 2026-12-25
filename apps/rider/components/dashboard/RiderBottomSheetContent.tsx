@@ -1,9 +1,10 @@
 import { COLORS } from "@/constants/theme";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
-import type { ConditionAtPickup, Order, OrderStatus } from "@goshats/types";
+import { useVisibilityProblem } from "@/hooks/use-visibility-problem";
+import type { ConditionAtPickup, Order, OrderStatus, Rider } from "@goshats/types";
 import { Radar, WifiSquare } from "iconsax-react-native";
 import { useEffect } from "react";
-import { Platform, Switch, Text, View } from "react-native";
+import { Platform, Pressable, Switch, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -22,6 +23,8 @@ interface RiderBottomSheetContentProps {
   mode: DashboardMode;
   isOnline: boolean;
   onToggle: (value: boolean) => void;
+  offlineReason?: Rider["offlineReason"];
+  onFixLocation: () => void;
   requests: Order[];
   onAccept: (id: string) => void;
   onReject: (id: string) => void;
@@ -85,6 +88,8 @@ export function RiderBottomSheetContent({
   mode,
   isOnline,
   onToggle,
+  offlineReason,
+  onFixLocation,
   requests,
   onAccept,
   onReject,
@@ -97,6 +102,18 @@ export function RiderBottomSheetContent({
   onDeliveryDone,
   completedEarningsKobo,
 }: RiderBottomSheetContentProps) {
+  const problem = useVisibilityProblem(isOnline || mode === "delivery");
+  const statusLine = !isOnline
+    ? offlineReason === "missed_request"
+      ? "You missed a request. Go online when you're ready"
+      : offlineReason === "unreachable"
+        ? "We lost contact with your phone. Go online again"
+        : "Toggle to start earning"
+    : problem === "location"
+      ? "Location is off. Tap to fix"
+      : problem === "connection"
+        ? "No connection. Customers can't see you"
+        : "Receiving delivery requests";
   const dotColor = isOnline ? "rgba(255,255,255,0.7)" : "#9CA3AF";
 
   // Delivery complete
@@ -121,6 +138,18 @@ export function RiderBottomSheetContent({
         contentContainerStyle={{ paddingTop: 8, paddingBottom: 140, paddingHorizontal: 20 }}
         showsVerticalScrollIndicator={false}
       >
+        {problem && (
+          <Pressable
+            onPress={problem === "location" ? onFixLocation : undefined}
+            className="mb-3 rounded-2xl bg-amber-50 px-4 py-3"
+          >
+            <Text className="font-sans text-[13px] text-amber-800">
+              {problem === "location"
+                ? "Your location is off, so your customer can't follow you. Tap to fix."
+                : "No connection. Your customer can't see where you are until it's back."}
+            </Text>
+          </Pressable>
+        )}
         <ActiveDeliveryCard
           order={activeOrder}
           onStatusUpdate={onStatusUpdate}
@@ -160,7 +189,11 @@ export function RiderBottomSheetContent({
           )}
         </View>
 
-        <View className="flex-1">
+        <Pressable
+          className="flex-1"
+          disabled={problem !== "location"}
+          onPress={onFixLocation}
+        >
           <Text
             className={`font-sans-bold text-[15px] mb-0.5 ${isOnline ? "text-white" : "text-gray-900"}`}
           >
@@ -168,14 +201,14 @@ export function RiderBottomSheetContent({
           </Text>
           <View className="flex-row items-center">
             <Text
-              className="font-sans text-xs"
+              className="font-sans text-xs shrink"
               style={{ color: isOnline ? "rgba(255,255,255,0.7)" : "#9CA3AF" }}
             >
-              {isOnline ? "Receiving delivery requests" : "Toggle to start earning"}
+              {statusLine}
             </Text>
-            {isOnline && <AnimatedDots color={dotColor} />}
+            {isOnline && !problem && <AnimatedDots color={dotColor} />}
           </View>
-        </View>
+        </Pressable>
 
         <Switch
           value={isOnline}

@@ -12,13 +12,13 @@ import {
   onAuthStateChange,
   signInWithEmail,
   registerWithEmail,
-  signOutUser,
   sendPasswordReset,
   updateUserPassword,
   getRider,
   createRider,
 } from "@goshats/firebase";
 import type { Rider } from "@goshats/types";
+import { signOutRider } from "@/lib/sign-out";
 import { useAuthStore } from "@/store/auth-store";
 
 SplashScreen.preventAutoHideAsync();
@@ -112,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     store.setLoading(true);
     try {
-      await signOutUser();
+      await signOutRider();
       store.clearAuth();
       router.replace("/(auth)/welcome");
     } catch (err: any) {

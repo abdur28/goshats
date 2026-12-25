@@ -1,6 +1,6 @@
 import { COLORS, FONTS, FONT_SIZES, SPACING } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
-import { signOutUser } from "@goshats/firebase";
+import { signOutRider } from "@/lib/sign-out";
 import { Avatar, SettingItem } from "@goshats/ui";
 import { router } from "expo-router";
 import {
@@ -38,7 +38,7 @@ export default function ProfileScreen() {
         onPress: async () => {
           setSigningOut(true);
           try {
-            await signOutUser();
+            await signOutRider();
             clearAuth();
             router.replace("/(auth)/welcome");
           } finally {

@@ -32,7 +32,11 @@ export default function RidersScreen() {
   const currentLocation = useLocationStore((s) => s.currentLocation);
   const pricingSettings = usePricingStore((s) => s.settings);
   const isPricingLoaded = usePricingStore((s) => s.isLoaded);
-  const { riders, isLoading, error, refetch } = useNearbyRiders(10);
+  // Around the pickup, which can be far from where the customer is now.
+  const { riders, isLoading, error, refetch } = useNearbyRiders(
+    10,
+    pickup?.location,
+  );
 
   const [routeDistance, setRouteDistance] = useState<number | null>(null);
   const [routeDuration, setRouteDuration] = useState<number | null>(null);
@@ -111,7 +115,9 @@ export default function RidersScreen() {
   // fail later with the customer already committed. The route matters just as
   // much: no distance means no fare, and the order would be written with 0.
   const priceReady = isPricingLoaded && routeDistance != null;
-  const canContinue = !!selectedRiderId && priceReady;
+  // A rider picked earlier may have gone offline or taken another job since.
+  const selectedIsHere = riders.some((r) => r.uid === selectedRiderId);
+  const canContinue = selectedIsHere && priceReady;
 
   const handleContinue = () => {
     if (!canContinue) return;

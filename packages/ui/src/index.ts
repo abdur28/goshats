@@ -18,3 +18,6 @@ export { KeyboardAvoidingView } from "./keyboard-avoiding-view";
 export { ReferralScreen } from "./referral-screen";
 export { useSheetKey } from "./use-sheet-key";
 export { TAB_BAR_HEIGHT, tabBarBottom } from "./tab-bar";
+export { useLiveRoute, metresBetween, type LatLng, type Route } from "./live-route";
+export { useSmoothPosition } from "./use-smooth-position";
+export { watchLocation } from "./watch-location";

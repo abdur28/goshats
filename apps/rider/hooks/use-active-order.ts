@@ -9,15 +9,9 @@ import {
 } from "firebase/firestore";
 import { db, getStops } from "@goshats/firebase";
 import type { Order, OrderStop } from "@goshats/types";
+import { ACTIVE_ORDER_STATUSES } from "@/lib/location-task";
 import { useAuthStore } from "@/store/auth-store";
 import { useDeliveryStore } from "@/store/delivery-store";
-
-const ACTIVE_STATUSES = [
-  "accepted",
-  "arrived_pickup",
-  "picked_up",
-  "in_transit",
-];
 
 export function useActiveOrder() {
   const user = useAuthStore((s) => s.user);
@@ -35,7 +29,7 @@ export function useActiveOrder() {
     const q = query(
       collection(db, "orders"),
       where("riderId", "==", user.uid),
-      where("status", "in", ACTIVE_STATUSES),
+      where("status", "in", ACTIVE_ORDER_STATUSES),
       orderBy("createdAt", "desc"),
       limit(1)
     );

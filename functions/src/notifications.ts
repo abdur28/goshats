@@ -4,6 +4,7 @@ import {
   onDocumentCreated,
 } from "firebase-functions/v2/firestore";
 import admin, { firestore } from "./admin";
+import { hasActiveDelivery, switchOffAfterMissedRequest } from "./rider-presence";
 import { storeNotification, sendToExpo, getPushTokens } from "./utils";
 
 // ── Order Status Changed ────────────────────────────────────────────────────
@@ -22,21 +23,7 @@ export const onOrderStatusChanged = onDocumentUpdated(
 
     const orderId = event.params.orderId;
 
-    // ── Card payment confirmation ────────────────────────────────────────────
-    // For card orders, the order is created with paymentStatus="pending" and
-    // status="pending"; we deferred the rider request notification at create
-    // time. Now that the charge succeeded (paymentStatus → "paid") and the
-    // order is still up for grabs (status="pending"), notify the rider.
-    if (
-      before.paymentStatus !== "paid" &&
-      after.paymentStatus === "paid" &&
-      after.status === "pending" &&
-      after.riderId
-    ) {
-      await sendNewRequestNotification(orderId, after, after.riderId as string);
-    }
-
-    // The rest of this handler only deals with status transitions
+    // This handler only deals with status transitions
     if (before.status === after.status) return;
 
     const newStatus = after.status as string;
@@ -136,8 +123,10 @@ export const onOrderStatusChanged = onDocumentUpdated(
         }
       } else if (becameTerminal) {
         try {
+          // A pending request being cancelled must not free a rider who is in
+          // the middle of a different delivery.
           await firestore.collection("riders").doc(riderId).update({
-            isAvailable: true,
+            isAvailable: !(await hasActiveDelivery(riderId)),
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           });
         } catch (err) {
@@ -146,6 +135,10 @@ export const onOrderStatusChanged = onDocumentUpdated(
             orderId,
             error: err instanceof Error ? err.message : String(err),
           });
+        }
+
+        if (before.status === "pending" && expiredUnanswered(after)) {
+          await switchOffAfterMissedRequest(riderId, orderId);
         }
       }
     }
@@ -158,9 +151,8 @@ export const onOrderStatusChanged = onDocumentUpdated(
  * Fires when a customer places a new order. Sends the assigned rider a push
  * notification so they don't miss the request when their app is backgrounded.
  *
- * For card orders we defer until paymentStatus flips to "paid" (handled in
- * onOrderStatusChanged) — otherwise riders would be pinged for orders that
- * may immediately cancel due to a card decline.
+ * Card orders too: the card is only charged once the rider accepts, so waiting
+ * for "paid" here meant riders were never told about them at all.
  */
 export const onOrderCreated = onDocumentCreated(
   "orders/{orderId}",
@@ -173,20 +165,14 @@ export const onOrderCreated = onDocumentCreated(
     if (!riderId) return;
     if (order.status !== "pending") return;
 
-    // Card orders: wait for payment confirmation before pinging the rider
-    if (order.paymentMethod === "card" && order.paymentStatus !== "paid") {
-      return;
-    }
-
     await sendNewRequestNotification(orderId, order, riderId);
   }
 );
 
 /**
- * Sends a "new delivery request" notification to a rider — called from both
- * onOrderCreated (cash flow) and onOrderStatusChanged (card flow, after
- * payment confirms). Idempotent: notification id is keyed on orderId so
- * Firestore writes overwrite rather than duplicate.
+ * Sends a "new delivery request" notification to a rider. Idempotent:
+ * notification id is keyed on orderId so Firestore writes overwrite rather
+ * than duplicate.
  */
 async function sendNewRequestNotification(
   orderId: string,
@@ -391,6 +377,20 @@ interface StatusNotification {
   rider?: { title: string; body: string };
 }
 
+/**
+ * Whether an order was cancelled because its rider never answered: by
+ * cancelStaleOrders, or by the customer's app in versions before 1.3.0.
+ * Declining is an answer and does not count.
+ */
+function expiredUnanswered(order: FirebaseFirestore.DocumentData): boolean {
+  const timeline = (order.timeline ?? []) as { note?: string | null }[];
+  const note = timeline[timeline.length - 1]?.note ?? "";
+  return (
+    order.status === "cancelled" &&
+    /^(No rider available|Auto-cancelled)/.test(note)
+  );
+}
+
 function getStatusNotification(
   status: string,
   orderData: FirebaseFirestore.DocumentData
@@ -452,6 +452,15 @@ function getStatusNotification(
       };
 
     case "cancelled":
+      if (expiredUnanswered(orderData)) {
+        return {
+          customer: {
+            title: "Your rider didn't answer",
+            body: "We cancelled the request and you were not charged. Please choose another rider.",
+          },
+          // The rider hears about it from switchOffAfterMissedRequest.
+        };
+      }
       return {
         customer: {
           title: "Order Cancelled",

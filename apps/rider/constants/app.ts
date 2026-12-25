@@ -35,13 +35,6 @@ export const DEFAULT_MAP_REGION = {
   longitudeDelta: 8,
 };
 
-export const LOCATION_BROADCAST_INTERVAL = 5000;
-
-// Rider auto-offline timer for graceful background. RTDB onDisconnect handles
-// sudden disconnects within ~30s; this timer covers cases where the OS keeps
-// the app alive in background longer than we want.
-export const INACTIVITY_OFFLINE_MS = 30 * 60 * 1000;
-
 export const SUPPORT_EMAIL = "Goshatlogistics@gmail.com";
 export const SUPPORT_PHONE = "+2348139781449";
 export const SUPPORT_PHONE_DISPLAY = "0813 978 1449";

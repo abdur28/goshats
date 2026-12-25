@@ -14,8 +14,18 @@ interface RequestCardProps {
   onPress: () => void;
 }
 
+/** The server cancels the order after this long; see cancelStaleOrders. */
+const ANSWER_WITHIN_S = 5 * 60;
+
+/** Seconds left to answer. Only a guide: this phone's clock may be off. */
+function secondsLeft(order: Order): number {
+  const createdAt = order.createdAt?.toMillis?.() ?? Date.now();
+  const left = ANSWER_WITHIN_S - (Date.now() - createdAt) / 1000;
+  return Math.round(Math.min(ANSWER_WITHIN_S, Math.max(0, left)));
+}
+
 export function RequestCard({ order, onAccept, onReject, onPress }: RequestCardProps) {
-  const [timeLeft, setTimeLeft] = useState(60);
+  const [timeLeft, setTimeLeft] = useState(() => secondsLeft(order));
   const mapRef = useRef<MapView>(null);
 
   const pickupLat = order.pickup?.location?.latitude ?? 6.5244;
@@ -27,13 +37,9 @@ export function RequestCard({ order, onAccept, onReject, onPress }: RequestCardP
   const dropoff = { latitude: dropoffLat, longitude: dropoffLng };
 
   useEffect(() => {
-    if (timeLeft <= 0) {
-      onReject();
-      return;
-    }
-    const timer = setInterval(() => setTimeLeft((p) => p - 1), 1000);
+    const timer = setInterval(() => setTimeLeft(secondsLeft(order)), 1000);
     return () => clearInterval(timer);
-  }, [timeLeft]);
+  }, [order]);
 
   // Fit map to show both pickup and dropoff
   useEffect(() => {
@@ -46,9 +52,9 @@ export function RequestCard({ order, onAccept, onReject, onPress }: RequestCardP
     return () => clearTimeout(timer);
   }, []);
 
-  const isDanger = timeLeft <= 15;
+  const isDanger = timeLeft <= 60;
   const earnings = (order.fareAmountKobo ?? 0) + (order.tipAmountKobo ?? 0);
-  const progressPct = (timeLeft / 60) * 100;
+  const progressPct = (timeLeft / ANSWER_WITHIN_S) * 100;
 
   return (
     <View
@@ -120,7 +126,9 @@ export function RequestCard({ order, onAccept, onReject, onPress }: RequestCardP
                 className="font-sans text-[11px]"
                 style={{ color: isDanger ? "#EF4444" : "#9CA3AF" }}
               >
-                {timeLeft}s remaining
+                {timeLeft > 0
+                  ? `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, "0")} left to answer`
+                  : "Answer now"}
               </Text>
             </View>
           </View>

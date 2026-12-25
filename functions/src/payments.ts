@@ -1064,7 +1064,7 @@ export const chargeCard = onCall(
  * Charges the customer's saved card the moment a rider accepts.
  *
  * Payment used to happen at booking, which meant a customer could pay and then
- * have the order auto-cancelled 30 minutes later because no rider ever showed
+ * have the order auto-cancelled minutes later because no rider ever showed
  * up — money taken for a service that was never committed to. Nothing is
  * charged until a rider has actually accepted.
  *
