@@ -12,6 +12,9 @@
       "@goshats/firebase": [
         "../../packages/firebase/src"
       ],
+      "@goshats/calls": [
+        "../../packages/calls/src"
+      ],
       "@goshats/ui": [
         "../../packages/ui/src"
       ]

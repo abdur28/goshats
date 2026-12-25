@@ -1,5 +1,6 @@
 import { COLORS } from "@/constants/theme";
 import { formatNaira } from "@/lib/format";
+import { callPerson } from "@goshats/calls";
 import { getUser } from "@goshats/firebase";
 import type { ConditionAtPickup, Order, OrderStatus, User } from "@goshats/types";
 import { Avatar } from "@goshats/ui";
@@ -12,7 +13,7 @@ import {
   Warning2,
 } from "iconsax-react-native";
 import { useEffect, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 const STATUS_STEP: Record<string, number> = {
   accepted: 0,
@@ -116,7 +117,7 @@ export function ActiveDeliveryCard({
   const customerPhone = customer?.phone ?? null;
 
   const handleCall = () => {
-    if (customerPhone) Linking.openURL(`tel:${customerPhone}`);
+    callPerson({ orderId: order.id, name: customerName, phone: customerPhone });
   };
 
   return (
@@ -180,7 +181,7 @@ export function ActiveDeliveryCard({
           >
             <Message size={18} color="#374151" variant="Bold" />
           </Pressable>
-          {customerPhone && (
+          {customer && (
             <Pressable
               onPress={handleCall}
               style={{

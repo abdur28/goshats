@@ -3,6 +3,7 @@ import { useActiveOrder } from "@/hooks/use-active-order";
 import { usePresence } from "@/hooks/use-presence";
 import { getSessionId } from "@/lib/session-id";
 import { useAuthStore } from "@/store/auth-store";
+import { CallHost } from "@goshats/calls";
 import { listenToRider, signOutUser } from "@goshats/firebase";
 import { Redirect, Stack } from "expo-router";
 import { useEffect } from "react";
@@ -64,6 +65,7 @@ export default function RootGroupLayout() {
           options={{ animation: "slide_from_right" }}
         />
       </Stack>
+      <CallHost />
     </NotificationProvider>
   );
 }

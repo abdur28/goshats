@@ -2,7 +2,7 @@
   "expo": {
     "name": "GoShats Rider",
     "slug": "goshats-rider",
-    "version": "1.2.2",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/icons/icon.png",
     "scheme": "goshats-rider",
@@ -75,6 +75,13 @@
         }
       ],
       ["expo-document-picker", {}],
+      [
+        "../../packages/calls/plugin/with-calls",
+        {
+          "microphonePermission": "Allow GoShats Rider to use your microphone so you can talk to customers during a delivery.",
+          "notificationIcon": "./assets/icons/notification-icon.png"
+        }
+      ],
       "react-native-maps",
       "expo-apple-authentication",
       "@react-native-google-signin/google-signin",

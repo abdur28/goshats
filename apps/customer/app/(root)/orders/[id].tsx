@@ -6,6 +6,7 @@ import { formatNaira } from "@/lib/format";
 import { useOrder } from "@/hooks/use-order";
 import { useRider } from "@/hooks/use-rider";
 import { useTracking } from "@/hooks/use-tracking";
+import { callPerson } from "@goshats/calls";
 import { Avatar, Header, Skeleton } from "@goshats/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import {
@@ -21,7 +22,6 @@ import {
 } from "iconsax-react-native";
 import React, { useState } from "react";
 import {
-  Linking,
   Pressable,
   ScrollView,
   Text,
@@ -95,7 +95,12 @@ export default function OrderDetailsScreen() {
   ).length;
 
   const callRider = () => {
-    if (rider?.phone) Linking.openURL(`tel:${rider.phone}`);
+    if (!rider) return;
+    callPerson({
+      orderId: order.id,
+      name: `${rider.otherName} ${rider.surname}`,
+      phone: rider.phone,
+    });
   };
 
   return (

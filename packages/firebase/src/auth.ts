@@ -52,7 +52,21 @@ export async function signInWithApple(
   return result.user;
 }
 
+let beforeSignOut: (() => Promise<void>) | null = null;
+
+/** Runs while the user is still signed in, e.g. to stop calls ringing here. */
+export function setBeforeSignOut(task: (() => Promise<void>) | null): void {
+  beforeSignOut = task;
+}
+
 export async function signOutUser(): Promise<void> {
+  if (beforeSignOut) {
+    // Signing out must still work offline, so never wait long for this.
+    await Promise.race([
+      beforeSignOut().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
+  }
   await signOut(auth);
 }
 

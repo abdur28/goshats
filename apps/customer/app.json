@@ -2,7 +2,7 @@
   "expo": {
     "name": "GoShats",
     "slug": "goshats",
-    "version": "1.2.2",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/icons/icon.png",
     "scheme": "goshats",
@@ -70,6 +70,13 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow GoShats to access your photo library to update your profile picture."
+        }
+      ],
+      [
+        "../../packages/calls/plugin/with-calls",
+        {
+          "microphonePermission": "Allow GoShats to use your microphone so you can talk to your rider during a delivery.",
+          "notificationIcon": "./assets/icons/notification-icon.png"
         }
       ],
       "react-native-maps",

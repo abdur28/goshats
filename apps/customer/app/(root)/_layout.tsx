@@ -1,6 +1,7 @@
 import { NotificationProvider } from "@/context/NotificationContext";
 import { useActiveOrder } from "@/hooks/use-active-order";
 import { useAuthStore } from "@/store/auth-store";
+import { CallHost } from "@goshats/calls";
 import { Redirect, Stack } from "expo-router";
 
 function ActiveOrderListener() {
@@ -39,6 +40,7 @@ export default function RootGroupLayout() {
           options={{ animation: "slide_from_bottom" }}
         />
       </Stack>
+      <CallHost />
     </NotificationProvider>
   );
 }

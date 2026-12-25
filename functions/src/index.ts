@@ -6,6 +6,7 @@
  *   payments        — Paystack webhook, chargeCard callable
  *   payout-details  — Saves rider bank accounts (encrypted server-side)
  *   referrals       — Referral codes and rewards, customers and riders
+ *   calls           — In-app voice calls between customer and rider
  *   daily-check     — Scheduled maintenance (09:00 WAT daily)
  *   rider-presence  — RTDB → Firestore presence mirror
  */
@@ -26,6 +27,9 @@ export { savePayoutDetail } from "./payout-details";
 
 // Referrals
 export { getMyReferrals, applyReferralCode } from "./referrals";
+
+// In-app calls
+export { registerCallDevice, startCall, joinCall, endCall, declineCall } from "./calls";
 
 // Scheduled maintenance
 export { dailyCheck, cancelStaleOrdersCheck } from "./daily-check";

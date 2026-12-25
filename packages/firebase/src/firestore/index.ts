@@ -7,6 +7,7 @@ export * from "./riders";
 export * from "./orders";
 export * from "./stops";
 export * from "./tracking";
+export * from "./calls";
 export * from "./chat";
 export * from "./ratings";
 export * from "./promos";

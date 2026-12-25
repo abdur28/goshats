@@ -12,6 +12,7 @@ import {
   updateOrderPaymentMethod,
 } from "@goshats/firebase";
 import type { PaymentMethod } from "@goshats/types";
+import { callPerson } from "@goshats/calls";
 import { Avatar } from "@goshats/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, Call, Message, Star1 } from "iconsax-react-native";
@@ -19,7 +20,6 @@ import React, { useState, useEffect } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -550,7 +550,11 @@ export default function TrackingScreen() {
               {isActive && (
                 <Pressable
                   onPress={() =>
-                    rider.phone && Linking.openURL(`tel:${rider.phone}`)
+                    callPerson({
+                      orderId: id,
+                      name: `${rider.otherName} ${rider.surname}`,
+                      phone: rider.phone,
+                    })
                   }
                   style={{
                     width: 44,

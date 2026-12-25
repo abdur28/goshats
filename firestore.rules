@@ -277,6 +277,21 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ── In-app calls ─────────────────────────────────────────
+    // Written only by the call functions. Both parties watch the call so each
+    // app knows when it is answered, declined or over.
+    match /calls/{callId} {
+      allow read: if isAuth() && (
+        resource.data.callerId == request.auth.uid ||
+        resource.data.calleeId == request.auth.uid
+      );
+      allow write: if false;
+    }
+    // Anyone who could read a device token could be used to ring that phone.
+    match /callDevices/{uid} {
+      allow read, write: if false;
+    }
+
     // ── Payment Receipts ─────────────────────────────────────
     match /payment_receipts/{receiptId} {
       allow read: if isAuth() && resource.data.userId == request.auth.uid;
