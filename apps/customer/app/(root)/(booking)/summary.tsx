@@ -1,9 +1,7 @@
 import PaymentSelector from "@/components/booking/PaymentSelector";
 import SwipeToConfirm from "@/components/booking/SwipeToConfirm";
 import BookingMapView from "@/components/map/BookingMapView";
-import PaystackPaymentModal, {
-  CardDetails,
-} from "@/components/payment/PaystackPaymentModal";
+import PaystackPaymentModal from "@/components/payment/PaystackPaymentModal";
 import { COLORS } from "@/constants/theme";
 import { formatDistance, formatDuration, formatNaira } from "@/lib/format";
 import { useAuthStore } from "@/store/auth-store";
@@ -209,7 +207,14 @@ export default function SummaryScreen() {
         isHighValue,
         declaredValueKobo,
         isMultiStop: extraStops.length > 0,
-        pickup,
+        // The customer is the one handing it over.
+        pickup: {
+          ...pickup,
+          contactName:
+            pickup.contactName ||
+            [userProfile?.otherName, userProfile?.surname].filter(Boolean).join(" "),
+          contactPhone: pickup.contactPhone || userProfile?.phone || "",
+        },
         dropoff,
         isScheduled,
         scheduledPickupAt: scheduledPickupAt
@@ -235,7 +240,7 @@ export default function SummaryScreen() {
         hasDispute: false,
         customerRatingId: null,
         riderRatingId: null,
-      });
+      }, extraStops);
 
       resetBooking();
       router.replace({
@@ -278,10 +283,7 @@ export default function SummaryScreen() {
   };
 
   // ─── Paystack modal success ─────────────────────────────────────────────────
-  const handlePaystackSuccess = async (
-    reference: string,
-    cardDetails: CardDetails,
-  ) => {
+  const handlePaystackSuccess = async () => {
     setShowPaystackModal(false);
     if (!user) return;
 
@@ -365,6 +367,11 @@ export default function SummaryScreen() {
                 >
                   {dropoff?.address || "—"}
                 </Text>
+                {!!dropoff?.contactName && (
+                  <Text className="font-sans text-xs text-gray-500 mt-1">
+                    {dropoff.contactName} · {dropoff.contactPhone}
+                  </Text>
+                )}
               </View>
             </View>
 

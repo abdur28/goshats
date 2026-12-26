@@ -54,6 +54,7 @@ module.exports = {
         "sans-medium": ["PolySans-Median"],
         "sans-semibold": ["PolySans-Median"],
         "sans-bold": ["PolySans-Bulky"],
+        "sans-black": ["PolySans-Bulky"],
       },
       spacing: {
         18: "4.5rem",

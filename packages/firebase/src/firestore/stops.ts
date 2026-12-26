@@ -2,11 +2,11 @@ import {
   collection,
   doc,
   getDocs,
-  addDoc,
+  onSnapshot,
   updateDoc,
   query,
   orderBy,
-  serverTimestamp,
+  type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "../config";
 import type { OrderStop } from "@goshats/types";
@@ -21,12 +21,15 @@ export async function getStops(orderId: string): Promise<OrderStop[]> {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as OrderStop);
 }
 
-export async function addStop(
+export function listenToStops(
   orderId: string,
-  data: Omit<OrderStop, "id">
-): Promise<string> {
-  const ref = await addDoc(stopsRef(orderId), data);
-  return ref.id;
+  callback: (stops: OrderStop[]) => void
+): Unsubscribe {
+  return onSnapshot(
+    query(stopsRef(orderId), orderBy("sequence", "asc")),
+    (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as OrderStop)),
+    () => callback([])
+  );
 }
 
 export async function updateStopStatus(

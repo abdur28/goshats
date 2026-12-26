@@ -69,8 +69,13 @@ export default function SecurityScreen() {
           try {
             await sendPasswordReset(email);
             Alert.alert("Email Sent", "Check your inbox for the password reset link.");
-          } catch {
-            Alert.alert("Error", "Failed to send reset email. Please try again.");
+          } catch (err: any) {
+            Alert.alert(
+              "Couldn't send it",
+              err?.code === "auth/too-many-requests"
+                ? "We just sent you a link. Check your inbox and spam, or try again in a few minutes."
+                : "Failed to send reset email. Please try again.",
+            );
           } finally {
             setResetLoading(false);
           }

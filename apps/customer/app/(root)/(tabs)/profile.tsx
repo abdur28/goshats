@@ -130,7 +130,7 @@ export default function ProfileScreen() {
             <SettingItem
               icon={ShieldSecurity}
               title="Security"
-              subtitle="Password, 2FA, verification"
+              subtitle="Password and email"
               onPress={() => router.push("/settings/security" as any)}
               isLast
             />

@@ -32,24 +32,12 @@ interface ChargeResponse {
   next_action?: string | null;
 }
 
-export interface CardDetails {
-  authorizationCode: string;
-  last4: string;
-  bank: string;
-  cardType: string;
-  expiryMonth: number;
-  expiryYear: number;
-  brand: string;
-  signature: string;
-  bin: string;
-}
-
 interface PaystackPaymentModalProps {
   amount: number; // kobo
   email: string;
   visible: boolean;
   onClose: () => void;
-  onSuccess: (reference: string, cardDetails: CardDetails) => void;
+  onSuccess: (reference: string) => void;
   /**
    * Forwarded to Paystack and echoed back on the charge.success webhook, which
    * is what decides how the payment is handled. A card save must pass
@@ -193,17 +181,7 @@ export default function PaystackPaymentModal({
         const data = await res.json();
 
         if (data.status && data.data?.status === "success") {
-          onSuccess(ref, {
-            authorizationCode: data.data.authorizationCode,
-            last4: data.data.last4,
-            bank: data.data.bank,
-            cardType: data.data.cardType,
-            expiryMonth: data.data.expiryMonth,
-            expiryYear: data.data.expiryYear,
-            brand: data.data.brand,
-            signature: data.data.signature,
-            bin: data.data.bin,
-          });
+          onSuccess(ref);
         } else if (data.data?.status === "failed") {
           setError("Payment failed. Please try again.");
           setStep("card_input");

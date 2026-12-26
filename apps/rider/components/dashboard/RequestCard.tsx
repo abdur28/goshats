@@ -1,3 +1,5 @@
+import { useOrderStops } from "@/hooks/use-order-stops";
+import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { COLORS } from "@/constants/theme";
 import { formatNaira } from "@/lib/format";
 import RoutePolyline from "@/components/map/RoutePolyline";
@@ -53,7 +55,8 @@ export function RequestCard({ order, onAccept, onReject, onPress }: RequestCardP
   }, []);
 
   const isDanger = timeLeft <= 60;
-  const earnings = (order.fareAmountKobo ?? 0) + (order.tipAmountKobo ?? 0);
+  const earnings = useRiderEarning()(order);
+  const stops = useOrderStops(order);
   const progressPct = (timeLeft / ANSWER_WITHIN_S) * 100;
 
   return (
@@ -152,6 +155,14 @@ export function RequestCard({ order, onAccept, onReject, onPress }: RequestCardP
             </Text>
           </View>
           <View className="w-px h-3 bg-gray-300 ml-[3px]" />
+          {stops.length > 0 && (
+            <>
+              <Text className="font-sans-medium text-[13px] text-gray-500 ml-[18px]">
+                {stops.length === 1 ? "1 stop on the way" : `${stops.length} stops on the way`}
+              </Text>
+              <View className="w-px h-3 bg-gray-300 ml-[3px]" />
+            </>
+          )}
           <View className="flex-row items-center gap-2.5">
             <Location size={10} color={COLORS.primary} variant="Bold" />
             <Text

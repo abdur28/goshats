@@ -7,8 +7,8 @@ import {
   orderBy,
   limit,
 } from "firebase/firestore";
-import { db, getStops } from "@goshats/firebase";
-import type { Order, OrderStop } from "@goshats/types";
+import { db } from "@goshats/firebase";
+import type { Order } from "@goshats/types";
 import { ACTIVE_ORDER_STATUSES } from "@/lib/location-task";
 import { useAuthStore } from "@/store/auth-store";
 import { useDeliveryStore } from "@/store/delivery-store";
@@ -17,7 +17,6 @@ export function useActiveOrder() {
   const user = useAuthStore((s) => s.user);
   const { setActiveOrder } = useDeliveryStore();
   const [order, setOrder] = useState<Order | null>(null);
-  const [stops, setStops] = useState<OrderStop[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -37,7 +36,6 @@ export function useActiveOrder() {
     const unsubscribe = onSnapshot(q, (snap) => {
       if (snap.empty) {
         setOrder(null);
-        setStops([]);
         setActiveOrder(null);
         setIsLoading(false);
         return;
@@ -53,16 +51,5 @@ export function useActiveOrder() {
     return () => unsubscribe();
   }, [user]);
 
-  // Fetch stops separately whenever the active order changes
-  useEffect(() => {
-    if (!order?.id) {
-      setStops([]);
-      return;
-    }
-    getStops(order.id)
-      .then(setStops)
-      .catch(() => setStops([]));
-  }, [order?.id]);
-
-  return { order, stops, isLoading };
+  return { order, isLoading };
 }

@@ -160,7 +160,10 @@ service cloud.firestore {
         && request.resource.data.get('promoDiscountKobo', 0) >= 0
         && request.resource.data.get('referralCreditsAppliedKobo', 0) >= 0
         && request.resource.data.get('fareAmountKobo', 0) >= 0
-        && request.resource.data.get('totalAmountKobo', 0) >= 0;
+        && request.resource.data.get('totalAmountKobo', 0) >= 0
+        // The tier sets the price, so it has to be the rider's real one.
+        && request.resource.data.get('riderTier', 'standard') ==
+             get(/databases/$(database)/documents/riders/$(request.resource.data.riderId)).data.get('tier', 'standard');
 
       // `.get(field, default)` throughout: a bare `resource.data.x` raises an
       // evaluation error when the field is absent, which denies the write. On a
@@ -169,6 +172,18 @@ service cloud.firestore {
       function orderRider() { return resource.data.get('riderId', ''); }
       function orderCustomer() { return resource.data.get('customerId', ''); }
       function newStatus() { return request.resource.data.get('status', ''); }
+      function oldStatus() { return resource.data.get('status', ''); }
+
+      // One step at a time, and never out of delivered or cancelled: reaching
+      // "delivered" pays the rider and reaching "cancelled" refunds the customer.
+      function riderMayMove() {
+        return newStatus() == oldStatus()
+          || (newStatus() == 'cancelled' && !(oldStatus() in ['delivered', 'cancelled']))
+          || (oldStatus() == 'accepted' && newStatus() == 'arrived_pickup')
+          || (oldStatus() == 'arrived_pickup' && newStatus() == 'picked_up')
+          || (oldStatus() == 'picked_up' && newStatus() == 'in_transit')
+          || (oldStatus() == 'in_transit' && newStatus() == 'delivered');
+      }
 
       allow read: if isAuth() && (
         orderCustomer() == request.auth.uid ||
@@ -190,17 +205,16 @@ service cloud.firestore {
         && orderRider() == request.auth.uid
         && touchesNoMoney()
         && touchedKeys().hasOnly(['status', 'timeline', 'conditionAtPickup', 'updatedAt'])
-        && newStatus() in
-             ['arrived_pickup', 'picked_up', 'in_transit', 'delivered', 'cancelled'];
+        && riderMayMove();
 
       // ── Customer: tip, rate, cancel ───────────────────────────────────
       allow update: if isAuth()
         && orderCustomer() == request.auth.uid
         && touchesNoMoney()
         && touchedKeys().hasOnly(['tipAmountKobo', 'customerRatingId', 'status', 'timeline', 'updatedAt'])
-        // A customer may only ever move an order to cancelled.
+        // A customer may only cancel, and only before the rider has the package.
         && (!touchedKeys().hasAny(['status'].toSet())
-            || newStatus() == 'cancelled');
+            || (newStatus() == 'cancelled' && oldStatus() in ['pending', 'accepted']));
 
       // ── Customer: recover from a failed charge ────────────────────────
       // When chargeOnAccept declines the card the customer must be able to pick
@@ -217,6 +231,11 @@ service cloud.firestore {
       // Stops
       match /stops/{stopId} {
         allow read: if isAuth() && isOrderParty(get(/databases/$(database)/documents/orders/$(orderId)).data);
+        // Saved together with a new order, never added to one later: they are
+        // part of the price.
+        allow create: if isAuth()
+          && !exists(/databases/$(database)/documents/orders/$(orderId))
+          && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid;
         // Rider can update stop status
         allow update: if isAuth() && isOrderRider(get(/databases/$(database)/documents/orders/$(orderId)).data);
       }

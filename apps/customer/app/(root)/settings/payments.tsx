@@ -1,6 +1,4 @@
-import PaystackPaymentModal, {
-  CardDetails,
-} from "@/components/payment/PaystackPaymentModal";
+import PaystackPaymentModal from "@/components/payment/PaystackPaymentModal";
 import { useAuthStore } from "@/store/auth-store";
 import {
   db,
@@ -133,10 +131,7 @@ export default function PaymentsScreen() {
 
   // Card save is handled server-side via webhook.
   // The ₦50 charge triggers charge.success → webhook saves card + credits ₦50.
-  const handleAddCardSuccess = async (
-    _reference: string,
-    _cardDetails: CardDetails,
-  ) => {
+  const handleAddCardSuccess = async () => {
     setShowAddCard(false);
     if (!user) return;
 

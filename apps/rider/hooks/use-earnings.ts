@@ -1,3 +1,4 @@
+import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { useAuthStore } from "@/store/auth-store";
 import { getRiderOrders } from "@goshats/firebase/src/firestore/orders";
 import type { Order } from "@goshats/types";
@@ -39,6 +40,7 @@ function getStartDate(period: EarningsPeriod): Date | null {
 
 export function useEarnings() {
   const user = useAuthStore((s) => s.user);
+  const riderEarning = useRiderEarning();
   const [period, setPeriod] = useState<EarningsPeriod>("today");
   const [earnings, setEarnings] = useState<EarningsData>({
     fareKobo: 0,
@@ -70,7 +72,7 @@ export function useEarnings() {
             : new Date(order.createdAt as any);
           return orderDate >= startDate;
         });
-        fareKobo = filtered.reduce((sum: number, o: Order) => sum + (o.fareAmountKobo ?? 0), 0);
+        fareKobo = filtered.reduce((sum: number, o: Order) => sum + riderEarning({ ...o, tipAmountKobo: 0 }), 0);
         tipsKobo = filtered.reduce((sum: number, o: Order) => sum + (o.tipAmountKobo ?? 0), 0);
         tripCount = filtered.length;
       } catch {
@@ -102,7 +104,7 @@ export function useEarnings() {
     } finally {
       setIsLoading(false);
     }
-  }, [user, period]);
+  }, [user, period, riderEarning]);
 
   useEffect(() => {
     fetchEarnings();

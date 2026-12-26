@@ -40,25 +40,12 @@ export async function GET(request: Request) {
     }
 
     const tx = data.data;
-    const auth = tx.authorization ?? {};
 
+    // Only what the app needs. This route takes no sign-in, and the saved-card
+    // code it used to return is what lets a card be charged again.
     return Response.json({
       status: true,
-      data: {
-        reference: tx.reference,
-        status: tx.status,
-        amount: tx.amount,
-        authorizationCode: auth.authorization_code ?? null,
-        last4: auth.last4 ?? null,
-        bank: auth.bank ?? null,
-        cardType: auth.card_type ?? null,
-        expiryMonth: auth.exp_month ? parseInt(auth.exp_month, 10) : null,
-        expiryYear: auth.exp_year ? parseInt(auth.exp_year, 10) : null,
-        brand: auth.brand ?? null,
-        signature: auth.signature ?? null,
-        bin: auth.bin ?? null,
-        customerEmail: tx.customer?.email ?? null,
-      },
+      data: { reference: tx.reference, status: tx.status, amount: tx.amount },
     });
   } catch (error: any) {
     return Response.json(

@@ -15,9 +15,9 @@ const STATUS_STEP: Record<string, number> = {
 const STATUS_LABELS: Record<string, string> = {
   pending: "Waiting for Rider",
   accepted: "Rider En Route",
-  arrived_pickup: "Now Arriving",
+  arrived_pickup: "Rider at Pickup",
   picked_up: "Picked Up",
-  in_transit: "Now Arriving",
+  in_transit: "On the Way",
   delivered: "Delivered",
   cancelled: "Cancelled",
 };
@@ -25,7 +25,7 @@ const STATUS_LABELS: Record<string, string> = {
 function formatEta(seconds: number): string {
   const mins = Math.round(seconds / 60);
   if (mins < 1) return "< 1 min";
-  return `ETA ${mins} min`;
+  return `~${mins} min trip`;
 }
 
 interface TrackingTimelineCardProps {

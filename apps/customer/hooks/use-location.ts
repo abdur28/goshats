@@ -6,9 +6,11 @@ import { useEffect } from "react";
 async function describePlace(latitude: number, longitude: number) {
   const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
   if (!place) return null;
-  return [place.name, place.district || place.subregion, place.city]
-    .filter(Boolean)
-    .join(", ");
+  // Where a building has no number, the name is a map code such as "3F5V+8P4".
+  const isMapCode = /^[2-9A-Z]{4,}\+[2-9A-Z]{2,}$/i.test(place.name ?? "");
+  const spot = isMapCode ? place.street : place.name;
+  const parts = [spot, place.district || place.subregion, place.city].filter(Boolean);
+  return [...new Set(parts)].join(", ");
 }
 
 /** The customer's own location while the app is open. */

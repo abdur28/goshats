@@ -117,7 +117,6 @@ export interface OrderStop {
   contactName: string;
   contactPhone: string;
   notes: string;
-  stopFareKobo: number;
   status: "pending" | "delivered" | "skipped";
   deliveredAt: Timestamp | null;
 }

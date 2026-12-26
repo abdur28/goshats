@@ -1,3 +1,4 @@
+import { useRiderEarning } from "@/hooks/use-rider-earning";
 import BookingMapView from "@/components/map/BookingMapView";
 import OrderStatusTimeline from "@/components/tracking/OrderStatusTimeline";
 import { COLORS } from "@/constants/theme";
@@ -36,6 +37,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function OrderDetailsScreen() {
+  const riderEarning = useRiderEarning();
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [order, setOrder] = useState<Order | null>(null);
@@ -340,6 +342,20 @@ export default function OrderDetailsScreen() {
             </Text>
           </View>
 
+          {riderEarning(order) < order.fareAmountKobo + (order.tipAmountKobo || 0) && (
+            <View className="flex-row justify-between mb-3">
+              <Text style={{ fontSize: 14, fontFamily: "PolySans-Neutral", color: "#6B7280" }}>
+                GoShats commission
+              </Text>
+              <Text style={{ fontSize: 14, fontFamily: "PolySans-Median", color: "#111827" }}>
+                -
+                {formatNaira(
+                  order.fareAmountKobo + (order.tipAmountKobo || 0) - riderEarning(order),
+                )}
+              </Text>
+            </View>
+          )}
+
           {order.tipAmountKobo > 0 && (
             <View className="flex-row justify-between mb-3">
               <Text
@@ -390,7 +406,7 @@ export default function OrderDetailsScreen() {
                 color: COLORS.primary,
               }}
             >
-              {formatNaira(order.fareAmountKobo + (order.tipAmountKobo || 0))}
+              {formatNaira(riderEarning(order))}
             </Text>
           </View>
         </View>

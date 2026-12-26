@@ -33,7 +33,14 @@ export const onOrderStatusChanged = onDocumentUpdated(
     logger.info(`Order ${orderId} status: ${before.status} → ${newStatus}`);
 
     // Build notification based on new status
-    const notification = getStatusNotification(newStatus, after);
+    // Riders are paid their share of the fare, so that is what they are told.
+    const riderSharePercent =
+      newStatus === "delivered"
+        ? Number(
+            (await firestore.doc("settings/pricing").get()).data()?.riderSharePercent ?? 100
+          )
+        : 100;
+    const notification = getStatusNotification(newStatus, after, riderSharePercent);
     if (!notification) return;
 
     // ── Notify customer ─────────────────────────────────────────────────────
@@ -179,7 +186,11 @@ async function sendNewRequestNotification(
   order: FirebaseFirestore.DocumentData,
   riderId: string
 ): Promise<void> {
-  const fareKobo = (order.fareAmountKobo as number) || 0;
+  // Riders are paid their share of the fare, so that is what they are offered.
+  const sharePercent = Number(
+    (await firestore.doc("settings/pricing").get()).data()?.riderSharePercent ?? 100
+  );
+  const fareKobo = (((order.fareAmountKobo as number) || 0) * sharePercent) / 100;
   const fareNaira = Math.round(fareKobo / 100).toLocaleString("en-NG");
   const distanceMeters = (order.estimatedDistanceMeters as number) || 0;
   const distanceLabel =
@@ -393,7 +404,8 @@ function expiredUnanswered(order: FirebaseFirestore.DocumentData): boolean {
 
 function getStatusNotification(
   status: string,
-  orderData: FirebaseFirestore.DocumentData
+  orderData: FirebaseFirestore.DocumentData,
+  riderSharePercent: number
 ): StatusNotification | null {
   // Build pickup/dropoff label for notifications
   const pickupLabel =
@@ -404,7 +416,10 @@ function getStatusNotification(
   // Rider earnings for delivery completed
   const fareKobo = (orderData.fareAmountKobo as number) || 0;
   const tipKobo = (orderData.tipAmountKobo as number) || 0;
-  const riderEarnings = ((fareKobo + tipKobo) / 100).toLocaleString("en-NG");
+  const riderEarnings = (
+    (Math.round((fareKobo * riderSharePercent) / 100) + tipKobo) /
+    100
+  ).toLocaleString("en-NG");
 
   switch (status) {
     case "accepted":

@@ -1,3 +1,6 @@
+/** Has to match TOKENIZATION_AMOUNT_KOBO in the server functions. */
+const CARD_SAVE_AMOUNT_KOBO = 5000;
+
 export async function POST(request: Request) {
   try {
     const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY;
@@ -11,6 +14,15 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const { email, amount, card, metadata } = body;
+
+    // Saving a card is the only thing the app charges directly, always ₦50.
+    // Anything else is someone using this open route to try out stolen cards.
+    if (amount !== CARD_SAVE_AMOUNT_KOBO || !metadata?.tokenization || !metadata?.userId) {
+      return Response.json(
+        { error: "This payment is not allowed", status: false },
+        { status: 400 }
+      );
+    }
 
     if (!email || !amount) {
       return Response.json(
@@ -32,7 +44,7 @@ export async function POST(request: Request) {
       email,
       amount, // already in kobo
       reference: txRef,
-      metadata: metadata || {},
+      metadata: { tokenization: true, userId: String(metadata.userId) },
       card: {
         number: card.number.replace(/\s/g, ""),
         cvv: card.cvv,

@@ -83,7 +83,10 @@ export async function storePaymentReceipt(
       ...additionalInfo,
     };
 
-    await firestore.collection("payment_receipts").add(receipt);
+    // Named after the payment, so handling an event twice keeps one receipt.
+    const id = receipt.reference && `${receiptType}_${String(receipt.reference).replace(/\//g, "_")}`;
+    const receipts = firestore.collection("payment_receipts");
+    await (id ? receipts.doc(id) : receipts.doc()).set(receipt);
 
     logger.info("📄 Receipt stored", {
       entityId,

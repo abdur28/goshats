@@ -1,3 +1,4 @@
+import ReceiverCard from "@/components/booking/ReceiverCard";
 import SavedAddressChips from "@/components/booking/SavedAddressChips";
 import BookingMapView from "@/components/map/BookingMapView";
 import PlacesAutocomplete from "@/components/map/PlacesAutocomplete";
@@ -7,10 +8,11 @@ import type { PlaceDetails } from "@/lib/maps";
 import { useBookingStore } from "@/store/booking-store";
 import { useLocationStore } from "@/store/location-store";
 import type { SavedAddress } from "@goshats/types";
+import { phoneSchema } from "@goshats/types";
 import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { router } from "expo-router";
 import { Add, CloseCircle, Gps } from "iconsax-react-native";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -52,12 +54,17 @@ export default function LocationScreen() {
         notes: "",
       };
       if (activeField === "pickup") setPickup(stop);
-      else if (activeField === "dropoff") setDropoff(stop);
+      else if (activeField === "dropoff")
+        setDropoff({
+          ...stop,
+          contactName: dropoff?.contactName ?? "",
+          contactPhone: dropoff?.contactPhone ?? "",
+        });
       else if (activeField === "stop") addStop(stop);
       setActiveField(null);
       setEditingStopIndex(null);
     },
-    [activeField, setPickup, setDropoff, addStop],
+    [activeField, dropoff, setPickup, setDropoff, addStop],
   );
 
   const handlePickupSelected = useCallback(
@@ -79,13 +86,14 @@ export default function LocationScreen() {
       setDropoff({
         address: place.address,
         location: { latitude: place.latitude, longitude: place.longitude },
-        contactName: "",
-        contactPhone: "",
+        // Correcting the address keeps the receiver already typed in.
+        contactName: dropoff?.contactName ?? "",
+        contactPhone: dropoff?.contactPhone ?? "",
         notes: "",
       });
       setActiveField(null);
     },
-    [setDropoff],
+    [dropoff, setDropoff],
   );
 
   const handleStopSelected = useCallback(
@@ -118,7 +126,35 @@ export default function LocationScreen() {
     setActiveField(null);
   }, [currentLocation, currentAddress, setPickup]);
 
-  const canProceed = pickup && dropoff;
+  // Pickup starts at the customer's own position, which only gets its address
+  // a moment after the location itself.
+  useEffect(() => {
+    if (pickup?.address || !currentLocation || !currentAddress) return;
+    setPickup({
+      address: currentAddress,
+      location: { ...currentLocation },
+      contactName: "",
+      contactPhone: "",
+      notes: "",
+    });
+  }, [pickup, currentLocation, currentAddress, setPickup]);
+
+  const receiverPhone = phoneSchema.safeParse(dropoff?.contactPhone ?? "");
+  const canProceed =
+    !!pickup?.address &&
+    !!dropoff?.address &&
+    !!dropoff.contactName.trim() &&
+    receiverPhone.success;
+
+  const handleContinue = () => {
+    if (!dropoff || !receiverPhone.success) return;
+    setDropoff({
+      ...dropoff,
+      contactName: dropoff.contactName.trim(),
+      contactPhone: receiverPhone.data,
+    });
+    router.push("/(booking)/package" as any);
+  };
 
   const showMap = pickup?.location && dropoff?.location && !activeField;
 
@@ -281,6 +317,8 @@ export default function LocationScreen() {
             )}
           </View>
 
+          {!activeField && <ReceiverCard />}
+
           {/* Map preview */}
           {showMap && (
             <View className="mx-5 mt-4 h-[300px] rounded-[24px] overflow-hidden border border-gray-100 shadow-sm">
@@ -299,7 +337,7 @@ export default function LocationScreen() {
           style={{ paddingBottom: Platform.OS === "ios" ? 36 : 52 }}
         >
           <Pressable
-            onPress={() => router.push("/(booking)/package" as any)}
+            onPress={handleContinue}
             disabled={!canProceed}
             className={`py-4 rounded-full items-center ${canProceed ? "bg-primary active:opacity-80" : "bg-gray-200"}`}
           >

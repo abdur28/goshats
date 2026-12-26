@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   getDoc,
-  addDoc,
   updateDoc,
   getDocs,
   onSnapshot,
@@ -11,24 +10,38 @@ import {
   orderBy,
   limit,
   startAfter,
+  writeBatch,
   arrayUnion,
   serverTimestamp,
   type Unsubscribe,
   type DocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "../config";
-import type { ConditionAtPickup, Order, OrderStatus } from "@goshats/types";
+import type { ConditionAtPickup, DeliveryStop, Order, OrderStatus } from "@goshats/types";
 
 const ordersRef = collection(db, "orders");
 
+/** Saves the order and the stops between pickup and drop-off as one write. */
 export async function createOrder(
-  data: Omit<Order, "id" | "createdAt" | "updatedAt">
+  data: Omit<Order, "id" | "createdAt" | "updatedAt">,
+  extraStops: DeliveryStop[] = []
 ): Promise<string> {
-  const ref = await addDoc(ordersRef, {
+  const ref = doc(ordersRef);
+  const batch = writeBatch(db);
+  batch.set(ref, {
     ...data,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  extraStops.forEach((stop, i) => {
+    batch.set(doc(collection(ref, "stops")), {
+      ...stop,
+      sequence: i + 1,
+      status: "pending",
+      deliveredAt: null,
+    });
+  });
+  await batch.commit();
   return ref.id;
 }
 

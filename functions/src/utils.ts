@@ -59,11 +59,39 @@ export async function storeNotification(
 // ── Expo Push Notifications ─────────────────────────────────────────────────
 
 /**
- * Check Expo push receipts to verify delivery.
+ * Forget push tokens whose app was deleted or reinstalled. Expo asks senders to
+ * stop using these, and they would otherwise pile up on the account forever.
  */
-async function checkReceipts(ticketIds: string[]): Promise<void> {
+export async function removeDeadTokens(tokens: string[]): Promise<void> {
+  for (const token of new Set(tokens)) {
+    for (const collectionName of ["users", "riders"]) {
+      const owners = await firestore
+        .collection(collectionName)
+        .where("fcmTokens", "array-contains", token)
+        .get();
+      for (const owner of owners.docs) {
+        await owner.ref.update({
+          fcmTokens: admin.firestore.FieldValue.arrayRemove(token),
+        });
+        logger.info("Removed a dead push token", {
+          collection: collectionName,
+          uid: owner.id,
+        });
+      }
+    }
+  }
+}
+
+/**
+ * Check Expo push receipts to verify delivery.
+ *
+ * @param tokenByTicket - the token each ticket id was sent to
+ */
+async function checkReceipts(tokenByTicket: Map<string, string>): Promise<void> {
   try {
-    if (!ticketIds || ticketIds.length === 0) return;
+    const ticketIds = [...tokenByTicket.keys()];
+    if (ticketIds.length === 0) return;
+    const deadTokens: string[] = [];
 
     const response = await axios.post(
       EXPO_PUSH_RECEIPTS_ENDPOINT,
@@ -95,13 +123,13 @@ async function checkReceipts(ticketIds: string[]): Promise<void> {
         });
 
         if (receipt.details?.error === "DeviceNotRegistered") {
-          logger.warn(
-            "Device not registered — token should be cleaned up",
-            { ticketId }
-          );
+          const token = tokenByTicket.get(ticketId);
+          if (token) deadTokens.push(token);
         }
       }
     }
+
+    await removeDeadTokens(deadTokens);
   } catch (error) {
     logger.error("Error checking push receipts:", error);
   }
@@ -164,9 +192,17 @@ export async function sendToExpo(
     }
 
     // Collect ticket IDs for receipt checking
-    const ticketIds = responseData.data
-      .filter((ticket: any) => ticket.status === "ok")
-      .map((ticket: any) => ticket.id);
+    const tokenByTicket = new Map<string, string>();
+    const deadTokens: string[] = [];
+    // Expo answers in the order the messages were sent.
+    responseData.data.forEach((ticket: any, i: number) => {
+      if (ticket.status === "ok") {
+        tokenByTicket.set(ticket.id, validTokens[i]);
+      } else if (ticket.details?.error === "DeviceNotRegistered") {
+        deadTokens.push(validTokens[i]);
+      }
+    });
+    const ticketIds = [...tokenByTicket.keys()];
 
     // Log any ticket-level errors
     const ticketErrors = responseData.data.filter(
@@ -179,9 +215,14 @@ export async function sendToExpo(
     // Check receipts after a delay for delivery confirmation
     if (ticketIds.length > 0) {
       setTimeout(async () => {
-        await checkReceipts(ticketIds);
+        await checkReceipts(tokenByTicket);
       }, 5000);
     }
+
+    // The push itself went out, so a failed cleanup must not report it as lost.
+    await removeDeadTokens(deadTokens).catch((error) =>
+      logger.error("Could not remove dead push tokens", error)
+    );
 
     return { success: true, ticketIds };
   } catch (error: any) {

@@ -46,6 +46,10 @@ export default function ForgotPasswordScreen() {
       const code = err?.code ?? "";
       if (code === "auth/user-not-found") {
         setSent(true);
+      } else if (code === "auth/too-many-requests") {
+        setFirebaseError(
+          "We just sent you a link. Check your inbox and spam, or try again in a few minutes.",
+        );
       } else {
         setFirebaseError("Something went wrong. Please try again.");
       }

@@ -1,3 +1,4 @@
+import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { COLORS } from "@/constants/theme";
 import { formatNaira } from "@/lib/format";
 import type { Order } from "@goshats/types";
@@ -52,7 +53,7 @@ export function IncomingRequestBanner({
   }));
 
   const isDanger = timeLeft <= 15;
-  const estimatedEarnings = (order.fareAmountKobo ?? 0) + (order.tipAmountKobo ?? 0);
+  const estimatedEarnings = useRiderEarning()(order);
   const progressPct = (timeLeft / 60) * 100;
 
   return (

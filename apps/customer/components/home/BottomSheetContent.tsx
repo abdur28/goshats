@@ -2,7 +2,8 @@ import { TrackingTimelineCard } from "@/components/cards/TrackingTimelineCard";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import type { LoadType, Order } from "@goshats/types";
 import { router } from "expo-router";
-import { ArrowRight2, Car } from "iconsax-react-native";
+import { ArrowRight2 } from "iconsax-react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import { COLORS } from "../../constants/theme";
@@ -57,16 +58,16 @@ export default function BottomSheetContent({
           onPress={() => handleStartBooking()}
         >
           <View className="bg-primary/10 w-12 h-12 rounded-full items-center justify-center">
-            <Car size={24} color={COLORS.primary} variant="Bulk" />
+            <MaterialCommunityIcons name="motorbike" size={24} color={COLORS.primary} />
           </View>
           <View className="flex-1 ml-4">
             <Text className="text-base font-sans-bold text-gray-900">
-              Rides near you
+              Send a package
             </Text>
             <Text className="text-xs font-sans text-gray-500 mt-0.5">
               {riderCount > 0
                 ? `${riderCount} rider${riderCount === 1 ? "" : "s"} available nearby`
-                : "Order a rider based on your current location"}
+                : "Pick a rider near you and track them live"}
             </Text>
           </View>
           <View className="bg-gray-50 w-8 h-8 rounded-full items-center justify-center ml-2">
@@ -76,7 +77,7 @@ export default function BottomSheetContent({
       )}
 
       <Text className="text-[22px] font-sans-bold text-gray-900 mt-8 mb-4 tracking-tight">
-        Deliverables
+        What are you sending?
       </Text>
 
       {/* Food Card */}

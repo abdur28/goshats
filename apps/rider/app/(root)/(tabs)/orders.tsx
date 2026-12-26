@@ -1,3 +1,4 @@
+import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { OrderCard } from "@/components/cards/OrderCard";
 import { COLORS } from "@/constants/theme";
 import { useOrders } from "@/hooks/use-orders";
@@ -109,6 +110,7 @@ function OrderCardSkeleton() {
 }
 
 export default function OrdersScreen() {
+  const riderEarning = useRiderEarning();
   const [activeFilter, setActiveFilter] = useState<Filter>("All");
   const { orders, isLoading, error, loadMore, refresh, hasMore } = useOrders();
 
@@ -169,7 +171,7 @@ export default function OrdersScreen() {
               loadType: item.loadType,
               dropoff: { address: item.dropoff.address },
               date: formatOrderDate(item.createdAt),
-              totalAmountKobo: item.fareAmountKobo,
+              totalAmountKobo: riderEarning(item),
               status: item.status,
             }}
           />

@@ -324,7 +324,7 @@ export default function TrackingScreen() {
             style={{
               fontSize: 10,
               fontFamily: "PolySans-Bulky",
-              color: COLORS.primary,
+              color: COLORS.accent,
               textTransform: "uppercase",
               letterSpacing: 1.5,
               marginBottom: 6,

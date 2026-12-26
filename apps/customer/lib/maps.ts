@@ -105,11 +105,13 @@ export async function getDirections(
   if (data.status !== "OK" || !data.routes?.length) return null;
 
   const route = data.routes[0];
-  const leg = route.legs[0];
+  // One leg per stop, so the whole trip is all of them together.
+  const total = (part: "distance" | "duration") =>
+    route.legs.reduce((sum: number, leg: any) => sum + leg[part].value, 0);
 
   return {
-    distanceMeters: leg.distance.value,
-    durationSeconds: leg.duration.value,
+    distanceMeters: total("distance"),
+    durationSeconds: total("duration"),
     polyline: route.overview_polyline.points,
   };
 }
@@ -117,8 +119,9 @@ export async function getDirections(
 export async function calculateRouteDistance(
   origin: { latitude: number; longitude: number },
   destination: { latitude: number; longitude: number },
+  waypoints?: { latitude: number; longitude: number }[],
 ): Promise<{ distanceMeters: number; durationSeconds: number } | null> {
-  const result = await getDirections(origin, destination);
+  const result = await getDirections(origin, destination, waypoints);
   if (!result) return null;
   return {
     distanceMeters: result.distanceMeters,

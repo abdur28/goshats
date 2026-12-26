@@ -1,8 +1,9 @@
+import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { COLORS } from "@/constants/theme";
 import { formatNaira } from "@/lib/format";
 import { callPerson } from "@goshats/calls";
-import { getUser } from "@goshats/firebase";
-import type { ConditionAtPickup, Order, OrderStatus, User } from "@goshats/types";
+import { getUser, updateStopStatus } from "@goshats/firebase";
+import type { ConditionAtPickup, Order, OrderStatus, OrderStop, User } from "@goshats/types";
 import { Avatar } from "@goshats/ui";
 import {
   Call,
@@ -13,7 +14,7 @@ import {
   Warning2,
 } from "iconsax-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Alert, Linking, Pressable, Text, View } from "react-native";
 
 const STATUS_STEP: Record<string, number> = {
   accepted: 0,
@@ -77,6 +78,7 @@ const CONDITION_OPTIONS: {
 
 interface ActiveDeliveryCardProps {
   order: Order;
+  stops: OrderStop[];
   onStatusUpdate: (status: OrderStatus) => void;
   onConditionConfirm: (condition: ConditionAtPickup) => void;
   onChat: () => void;
@@ -86,11 +88,16 @@ interface ActiveDeliveryCardProps {
 
 export function ActiveDeliveryCard({
   order,
+  stops,
   onStatusUpdate,
   onConditionConfirm,
   onChat,
   onCancel,
 }: ActiveDeliveryCardProps) {
+  const riderEarning = useRiderEarning();
+  const receiver = order.dropoff;
+  const nextStop = stops.find((stop) => stop.status === "pending");
+  const hasPackage = order.status === "picked_up" || order.status === "in_transit";
   const step = STATUS_STEP[order.status] ?? 0;
   const progressPct = (step / 3) * 100;
   const statusLabel = STATUS_LABELS[order.status] ?? "Active";
@@ -120,6 +127,12 @@ export function ActiveDeliveryCard({
     callPerson({ orderId: order.id, name: customerName, phone: customerPhone });
   };
 
+  const handleStopDone = (stop: OrderStop) => {
+    updateStopStatus(order.id, stop.id, "delivered", new Date()).catch(() =>
+      Alert.alert("Couldn't save this stop", "Please check your connection and try again."),
+    );
+  };
+
   return (
     <View className="gap-3">
       {/* Status + address card */}
@@ -129,7 +142,7 @@ export function ActiveDeliveryCard({
       >
         <Text
           className="font-sans-bold text-[10px] uppercase tracking-widest mb-1"
-          style={{ color: COLORS.primary }}
+          style={{ color: COLORS.accent }}
         >
           {statusLabel}
         </Text>
@@ -139,14 +152,15 @@ export function ActiveDeliveryCard({
         >
           {order.status === "accepted" || order.status === "arrived_pickup"
             ? order.pickup?.address
-            : order.dropoff?.address}
+            : (nextStop ?? order.dropoff)?.address}
         </Text>
         <Text
           className="font-sans text-xs"
-          style={{ color: "rgba(255,255,255,0.4)" }}
+          style={{ color: "rgba(255,255,255,0.7)" }}
         >
-          {formatNaira(order.fareAmountKobo + (order.tipAmountKobo ?? 0))} ·{" "}
-          {order.loadType ?? "parcel"}
+          You earn {formatNaira(riderEarning(order))} · {order.loadType ?? "parcel"}
+          {order.paymentMethod === "cash" &&
+            ` · Collect ${formatNaira(order.totalAmountKobo)} cash`}
         </Text>
       </View>
 
@@ -201,6 +215,41 @@ export function ActiveDeliveryCard({
         </View>
       </View>
 
+      {/* The person waiting at the drop-off, often not the customer */}
+      {hasPackage && !!receiver?.contactPhone && receiver.contactPhone !== customerPhone && (
+        <Pressable
+          onPress={() =>
+            Linking.openURL(`tel:${receiver.contactPhone}`).catch(() =>
+              Alert.alert("Couldn't open the dialler", receiver.contactPhone),
+            )
+          }
+          accessibilityRole="button"
+          accessibilityLabel={`Call the receiver, ${receiver.contactName}`}
+          className="flex-row items-center bg-white rounded-3xl p-4 border border-gray-100 gap-3 active:opacity-80"
+        >
+          <View className="flex-1">
+            <Text className="font-sans-bold text-[15px] text-gray-900">
+              {receiver.contactName || "Receiver"}
+            </Text>
+            <Text className="font-sans text-xs text-gray-500 mt-0.5">
+              Receiver · {receiver.contactPhone}
+            </Text>
+          </View>
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              backgroundColor: COLORS.primary,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Call size={18} color="#FFFFFF" variant="Bold" />
+          </View>
+        </Pressable>
+      )}
+
       {/* Horizontal progress timeline */}
       <View className="bg-white rounded-3xl p-4 border border-gray-100">
         <View className="px-1">
@@ -251,6 +300,50 @@ export function ActiveDeliveryCard({
           </View>
         </View>
       </View>
+
+      {stops.length > 0 && (
+        <View className="bg-white rounded-3xl p-4 border border-gray-100 gap-3">
+          <Text className="font-sans-bold text-[13px] text-gray-900">
+            Stops on the way
+          </Text>
+          {stops.map((stop, i) => {
+            const done = stop.status !== "pending";
+            return (
+              <View key={stop.id} className="flex-row items-center gap-3">
+                <Text
+                  className="font-sans-medium text-[13px] flex-1"
+                  style={{ color: done ? "#9CA3AF" : "#111827" }}
+                >
+                  {i + 1}. {stop.address}
+                </Text>
+                {done ? (
+                  <TickCircle size={20} color={COLORS.primary} variant="Bold" />
+                ) : (
+                  hasPackage &&
+                  stop.id === nextStop?.id && (
+                    <Pressable
+                      onPress={() => handleStopDone(stop)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Mark stop ${i + 1} as done`}
+                      style={{
+                        minHeight: 44,
+                        paddingHorizontal: 16,
+                        borderRadius: 9999,
+                        justifyContent: "center",
+                        backgroundColor: `${COLORS.primary}15`,
+                      }}
+                    >
+                      <Text className="font-sans-bold text-[13px]" style={{ color: COLORS.primary }}>
+                        Done
+                      </Text>
+                    </Pressable>
+                  )
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
 
       {/* Inline condition selection at arrived_pickup */}
       {order.status === "arrived_pickup" ? (

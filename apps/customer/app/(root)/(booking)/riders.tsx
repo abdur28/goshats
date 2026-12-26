@@ -25,6 +25,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function RidersScreen() {
   const pickup = useBookingStore((s) => s.pickup);
   const dropoff = useBookingStore((s) => s.dropoff);
+  const extraStops = useBookingStore((s) => s.extraStops);
   const selectedRiderId = useBookingStore((s) => s.selectedRiderId);
   const selectedRiderTier = useBookingStore((s) => s.selectedRiderTier);
   const setRider = useBookingStore((s) => s.setRider);
@@ -48,7 +49,11 @@ export default function RidersScreen() {
       return;
     }
     setLoadingRoute(true);
-    calculateRouteDistance(pickup.location, dropoff.location)
+    calculateRouteDistance(
+      pickup.location,
+      dropoff.location,
+      extraStops.map((stop) => stop.location),
+    )
       .then((result) => {
         if (result) {
           setRouteDistance(result.distanceMeters);
@@ -56,7 +61,7 @@ export default function RidersScreen() {
         }
       })
       .finally(() => setLoadingRoute(false));
-  }, [pickup, dropoff]);
+  }, [pickup, dropoff, extraStops]);
 
   const sortedRiders = useMemo(() => {
     const loc = pickup?.location || currentLocation;
@@ -95,7 +100,12 @@ export default function RidersScreen() {
     if (!selectedRiderId) return;
     if (!pricingSettings || routeDistance == null || routeDuration == null) return;
 
-    const pricing = calculateFare(pricingSettings, routeDistance, selectedRiderTier);
+    const pricing = calculateFare(
+      pricingSettings,
+      routeDistance,
+      selectedRiderTier,
+      extraStops.length,
+    );
     setPricing({
       ...pricing,
       estimatedDistanceMeters: routeDistance,
@@ -107,6 +117,7 @@ export default function RidersScreen() {
     pricingSettings,
     routeDistance,
     routeDuration,
+    extraStops.length,
     setPricing,
   ]);
 
@@ -145,7 +156,7 @@ export default function RidersScreen() {
 
     const fare =
       pricingSettings && routeDistance != null
-        ? calculateFare(pricingSettings, routeDistance, rider.tier)
+        ? calculateFare(pricingSettings, routeDistance, rider.tier, extraStops.length)
         : null;
 
     return (
@@ -295,8 +306,18 @@ export default function RidersScreen() {
             No riders available
           </Text>
           <Text className="font-sans text-sm text-gray-500 text-center mt-2">
-            There are no riders in your area right now. Please try again later.
+            All riders near your pickup are busy or offline. Keep this open and
+            they show up here as soon as they are free.
           </Text>
+          <Pressable
+            onPress={refetch}
+            accessibilityRole="button"
+            className="mt-5 bg-primary/10 rounded-full px-6 py-3 active:opacity-70"
+          >
+            <Text className="font-sans-bold text-sm text-primary">
+              Check again
+            </Text>
+          </Pressable>
         </View>
       ) : (
         <FlatList

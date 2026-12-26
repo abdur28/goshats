@@ -1,3 +1,4 @@
+import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { COLORS } from "@/constants/theme";
 import { formatNaira } from "@/lib/format";
 import type { Order } from "@goshats/types";
@@ -33,7 +34,7 @@ export function IncomingRequestCard({
   const isDanger = timeLeft <= 10;
   
   // Calculate potential earnings (Fare + Tip) ignoring booking fees
-  const estimatedEarnings = (order.fareAmountKobo || 0) + (order.tipAmountKobo || 0);
+  const estimatedEarnings = useRiderEarning()(order);
 
   return (
     <View className="bg-white rounded-[32px] overflow-hidden">

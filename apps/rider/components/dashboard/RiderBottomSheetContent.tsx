@@ -1,7 +1,7 @@
 import { COLORS } from "@/constants/theme";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useVisibilityProblem } from "@/hooks/use-visibility-problem";
-import type { ConditionAtPickup, Order, OrderStatus, Rider } from "@goshats/types";
+import type { ConditionAtPickup, Order, OrderStatus, OrderStop, Rider } from "@goshats/types";
 import { Radar, WifiSquare } from "iconsax-react-native";
 import { useEffect } from "react";
 import { Platform, Pressable, Switch, Text, View } from "react-native";
@@ -30,6 +30,7 @@ interface RiderBottomSheetContentProps {
   onReject: (id: string) => void;
   onRequestPress: (order: Order) => void;
   activeOrder: Order | null;
+  stops: OrderStop[];
   onStatusUpdate: (status: OrderStatus) => void;
   onConditionConfirm: (condition: ConditionAtPickup) => void;
   onChat: () => void;
@@ -95,6 +96,7 @@ export function RiderBottomSheetContent({
   onReject,
   onRequestPress,
   activeOrder,
+  stops,
   onStatusUpdate,
   onConditionConfirm,
   onChat,
@@ -152,6 +154,7 @@ export function RiderBottomSheetContent({
         )}
         <ActiveDeliveryCard
           order={activeOrder}
+          stops={stops}
           onStatusUpdate={onStatusUpdate}
           onConditionConfirm={onConditionConfirm}
           onChat={onChat}

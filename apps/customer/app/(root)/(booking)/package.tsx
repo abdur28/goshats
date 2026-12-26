@@ -179,7 +179,7 @@ export default function PackageScreen() {
                   High value item
                 </Text>
                 <Text className="font-sans text-xs text-gray-500 mt-0.5">
-                  Extra care & insurance coverage
+                  Let the rider know to take extra care
                 </Text>
               </View>
               <Switch

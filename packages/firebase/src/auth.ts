@@ -70,8 +70,37 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
+/**
+ * Emails a link for choosing a new password. Our own email and page; Firebase's
+ * plain one is the fallback, so a problem on our server locks nobody out.
+ */
 export async function sendPasswordReset(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  let status = 0;
+  try {
+    const res = await fetch(
+      `${process.env.EXPO_PUBLIC_ADMIN_API_URL}/api/request-password-reset`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+        signal: controller.signal,
+      }
+    );
+    status = res.status;
+    if (res.ok && (await res.json())?.success === true) return;
+  } catch {
+    // Not reachable: use the fallback below.
+  } finally {
+    clearTimeout(timer);
+  }
+  if (status === 429) {
+    throw Object.assign(new Error("Too many reset requests"), {
+      code: "auth/too-many-requests",
+    });
+  }
+  await sendPasswordResetEmail(auth, email.trim());
 }
 
 export async function updateUserPassword(

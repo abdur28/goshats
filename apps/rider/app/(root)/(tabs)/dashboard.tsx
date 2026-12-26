@@ -8,6 +8,8 @@ import { COLORS } from "@/constants/theme";
 import { useIncomingRequests } from "@/hooks/use-incoming-requests";
 import { useLocation } from "@/hooks/use-location";
 import { useNotifications } from "@/hooks/use-notifications";
+import { useOrderStops } from "@/hooks/use-order-stops";
+import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { getDirectionsWithCoordinates } from "@/lib/maps";
 import { ensureLocationReady } from "@/lib/location-permission";
 import { useAuthStore } from "@/store/auth-store";
@@ -55,6 +57,7 @@ export default function DashboardScreen() {
   const { user, riderProfile } = useAuthStore();
   const { activeOrder, clearDelivery } = useDeliveryStore();
   const { unreadCount } = useNotifications();
+  const riderEarning = useRiderEarning();
   const bottomSheetRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
 
@@ -122,8 +125,12 @@ export default function DashboardScreen() {
   // Where the rider is heading now: the pickup, then the dropoff.
   const goingToPickup =
     activeOrder?.status === "accepted" || activeOrder?.status === "arrived_pickup";
+  const stops = useOrderStops(activeOrder);
   const target =
-    (goingToPickup ? activeOrder?.pickup : activeOrder?.dropoff)?.location ?? null;
+    (goingToPickup
+      ? activeOrder?.pickup
+      : (stops.find((stop) => stop.status === "pending") ?? activeOrder?.dropoff)
+    )?.location ?? null;
   const liveRoute = useLiveRoute(location, target, getDirectionsWithCoordinates);
   const deliveryRoute: RoutePoints =
     location && target ? { pickup: location, dropoff: target } : null;
@@ -384,9 +391,40 @@ export default function DashboardScreen() {
   const handleConditionConfirm = useCallback(
     async (condition: ConditionAtPickup) => {
       if (!activeOrder) return;
+      const { id } = activeOrder;
+
+      if (condition === "refused") {
+        // No package, no delivery: cancelling also refunds a card payment.
+        Alert.alert(
+          "Sender refused?",
+          "This cancels the delivery. The customer gets their money back if they paid by card.",
+          [
+            { text: "Go back", style: "cancel" },
+            {
+              text: "Cancel delivery",
+              style: "destructive",
+              onPress: async () => {
+                cancelledByMeRef.current = id;
+                try {
+                  await updateConditionAtPickup(id, condition);
+                  await cancelOrder(id, "The sender did not hand over the package");
+                } catch {
+                  cancelledByMeRef.current = null;
+                  Alert.alert(
+                    "Couldn't cancel",
+                    "Please check your connection and try again.",
+                  );
+                }
+              },
+            },
+          ],
+        );
+        return;
+      }
+
       try {
-        await updateConditionAtPickup(activeOrder.id, condition);
-        await updateOrderStatus(activeOrder.id, "picked_up");
+        await updateConditionAtPickup(id, condition);
+        await updateOrderStatus(id, "picked_up");
       } catch {
         Alert.alert(
           "Couldn't update the delivery",
@@ -571,6 +609,7 @@ export default function DashboardScreen() {
           onReject={handleReject}
           onRequestPress={handleRequestPress}
           activeOrder={activeOrder}
+          stops={stops}
           onStatusUpdate={handleStatusUpdate}
           onConditionConfirm={handleConditionConfirm}
           onChat={() => {
@@ -580,8 +619,7 @@ export default function DashboardScreen() {
           onCancelDelivery={handleCancelDelivery}
           onDeliveryDone={handleDeliveryDone}
           completedEarningsKobo={
-            (completedOrder?.fareAmountKobo ?? 0) +
-            (completedOrder?.tipAmountKobo ?? 0)
+            completedOrder ? riderEarning(completedOrder) : 0
           }
         />
       </BottomSheet>
