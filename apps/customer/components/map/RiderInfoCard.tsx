@@ -3,7 +3,7 @@ import { formatDistance } from "@/lib/format";
 import { haversineDistance } from "@/lib/geo";
 import { useLocationStore } from "@/store/location-store";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import type { Rider } from "@goshats/types";
+import type { RiderProfile } from "@goshats/types";
 import { Avatar, StarRating, TierBadge } from "@goshats/ui";
 import { Car } from "iconsax-react-native";
 import React, { useEffect } from "react";
@@ -15,8 +15,8 @@ import Animated, {
 } from "react-native-reanimated";
 
 interface RiderInfoCardProps {
-  rider: Rider;
-  onBook: (rider: Rider) => void;
+  rider: RiderProfile;
+  onBook: (rider: RiderProfile) => void;
   onDismiss: () => void;
   /** Clears the collapsed bottom sheet. */
   bottomOffset: number;

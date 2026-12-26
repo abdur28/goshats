@@ -1,7 +1,7 @@
 import { useAuthStore } from "@/store/auth-store";
 import {
   addRiderDocument,
-  getRiderDocuments,
+  listenToRiderDocuments,
   removeRiderDocument,
 } from "@goshats/firebase/src/firestore/rider-documents";
 import { uploadRiderDocument, deletePhoto } from "@goshats/firebase/src/storage";
@@ -22,6 +22,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -73,6 +74,8 @@ const StatusBadge = ({ status }: { status: RiderDocument["status"] }) => {
   );
 };
 
+const isPdf = (doc: RiderDocument) => doc.storagePath.toLowerCase().endsWith(".pdf");
+
 // ─── Main screen ───────────────────────────────────────────────────────────────
 export default function DocumentsScreen() {
   const { user } = useAuthStore();
@@ -87,9 +90,10 @@ export default function DocumentsScreen() {
 
   useEffect(() => {
     if (!user?.uid) return;
-    getRiderDocuments(user.uid)
-      .then(setDocs)
-      .finally(() => setLoading(false));
+    return listenToRiderDocuments(user.uid, (documents) => {
+      setDocs(documents);
+      setLoading(false);
+    });
   }, [user?.uid]);
 
   // ─── Document picker ─────────────────────────────────────────────────────────
@@ -123,9 +127,12 @@ export default function DocumentsScreen() {
         rejectionReason: null,
       });
 
-      // Refresh list
-      const updated = await getRiderDocuments(user.uid);
-      setDocs(updated);
+      // The new copy replaces the ones that were refused.
+      for (const old of docs) {
+        if (old.type !== type || old.status !== "rejected") continue;
+        await removeRiderDocument(user.uid, old.id).catch(() => {});
+        await deletePhoto(old.storagePath).catch(() => {});
+      }
       Alert.alert("Uploaded", `${label} submitted for review.`);
     } catch (err) {
       if (__DEV__) console.error("Document Picker/Upload Error:", err);
@@ -151,7 +158,6 @@ export default function DocumentsScreen() {
             try {
               await removeRiderDocument(user.uid, doc.id);
               try { await deletePhoto(doc.storagePath); } catch { /* ignore */ }
-              setDocs((prev) => prev.filter((d) => d.id !== doc.id));
             } catch {
               Alert.alert("Error", "Failed to remove document.");
             }
@@ -205,6 +211,7 @@ export default function DocumentsScreen() {
             {DOCUMENT_TYPES.map(({ type, label, description }) => {
               const uploadedDocs = uploadedByType(type);
               const isUploading = uploading === type;
+              const needsUpload = uploadedDocs.every((d) => d.status === "rejected");
 
               return (
                 <View key={type} className="mb-8">
@@ -214,7 +221,7 @@ export default function DocumentsScreen() {
                       <Text className="font-sans-bold text-base text-gray-900">{label}</Text>
                       <Text className="font-sans text-xs text-gray-400 mt-0.5">{description}</Text>
                     </View>
-                    {uploadedDocs.length === 0 && (
+                    {needsUpload && (
                       <Pressable
                         onPress={() => handlePickDocument(type, label)}
                         disabled={!!uploading}
@@ -227,7 +234,7 @@ export default function DocumentsScreen() {
                           <GalleryAdd size={18} color="#fff" variant="Bold" />
                         )}
                         <Text className="font-sans-bold text-sm text-white">
-                          {isUploading ? `${uploadProgress}%` : "Add"}
+                          {isUploading ? `${uploadProgress}%` : uploadedDocs.length > 0 ? "Upload again" : "Add"}
                         </Text>
                       </Pressable>
                     )}
@@ -253,12 +260,14 @@ export default function DocumentsScreen() {
                           enabled={item.status !== "pending"}
                         >
                           <Pressable
-                            onPress={() => setPreviewUrl(item.storageUrl)}
+                            onPress={() =>
+                              isPdf(item) ? Linking.openURL(item.storageUrl) : setPreviewUrl(item.storageUrl)
+                            }
                             className="bg-white rounded-3xl border border-gray-100 p-3 flex-row items-center gap-4"
                           >
                             {/* Document Preview / Icon */}
                             <View className="w-14 h-14 bg-gray-50 rounded-2xl overflow-hidden items-center justify-center">
-                              {item.storageUrl.toLowerCase().includes(".pdf") ? (
+                              {isPdf(item) ? (
                                 <DocumentText size={28} color="#9CA3AF" variant="TwoTone" />
                               ) : (
                                 <Image
@@ -277,12 +286,24 @@ export default function DocumentsScreen() {
                               <View className="mt-1 flex-row">
                                 <StatusBadge status={item.status} />
                               </View>
+                              {item.status === "rejected" && item.rejectionReason ? (
+                                <Text className="font-sans text-xs text-red-600 mt-1.5">
+                                  {item.rejectionReason}
+                                </Text>
+                              ) : null}
                             </View>
 
-                            {/* Chevron / Swipe Tip */}
-                            <View className="pr-1">
-                              <Text className="text-[10px] text-gray-300 font-sans">Swipe to delete</Text>
-                            </View>
+                            {/* Not while it is being checked */}
+                            {item.status !== "pending" && (
+                              <Pressable
+                                onPress={() => handleDelete(item)}
+                                hitSlop={10}
+                                accessibilityLabel={`Remove ${item.label}`}
+                                className="pr-1"
+                              >
+                                <Trash size={18} color="#9CA3AF" variant="Linear" />
+                              </Pressable>
+                            )}
                           </Pressable>
                         </Swipeable>
                       ))}

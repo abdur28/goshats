@@ -1,53 +1,28 @@
-import * as Notifications from "expo-notifications";
-import * as Device from "expo-device";
-import { Platform } from "react-native";
+import type * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 
-export function configureForegroundHandler(): void {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
-}
-
-export async function getExpoPushToken(): Promise<string | null> {
-  if (!Device.isDevice) return null;
-
-  const { status: existingStatus } =
-    await Notifications.getPermissionsAsync();
-
-  let finalStatus = existingStatus;
-  if (existingStatus !== "granted") {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
+/** Opens the screen a notification is about, from the list or from a push. */
+export function openNotification(data?: Record<string, unknown> | null): void {
+  if (data?.orderId && data.screen === "order") {
+    router.push({ pathname: "/orders/[id]", params: { id: data.orderId } } as any);
+  } else if (data?.orderId) {
+    router.push(
+      data.screen === "chat"
+        ? ({
+            pathname: "/(tracking)/chat",
+            params: { orderId: data.orderId },
+          } as any)
+        : ({ pathname: "/(tracking)/[id]", params: { id: data.orderId } } as any),
+    );
+  } else if (data?.screen === "payments") {
+    router.push("/(root)/settings/payments");
+  } else if (data?.screen === "referrals") {
+    router.push("/(root)/settings/referrals");
   }
-
-  if (finalStatus !== "granted") return null;
-
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("default", {
-      name: "Default",
-      importance: Notifications.AndroidImportance.HIGH,
-    });
-  }
-
-  const tokenData = await Notifications.getExpoPushTokenAsync();
-  return tokenData.data;
 }
 
 export function handleNotificationResponse(
   response: Notifications.NotificationResponse
 ): void {
-  const data = response.notification.request.content.data;
-
-  if (data?.orderId && data?.screen === "tracking") {
-    router.push(`/(tracking)/${data.orderId}` as any);
-  } else if (data?.screen === "history") {
-    router.push("/(tabs)/history" as any);
-  }
+  openNotification(response.notification.request.content.data);
 }

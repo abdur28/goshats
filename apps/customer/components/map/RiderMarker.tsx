@@ -3,12 +3,12 @@ import { Car } from "iconsax-react-native";
 import React, { memo, useEffect, useState } from "react";
 import { View } from "react-native";
 import { Marker } from "react-native-maps";
-import type { Rider } from "@goshats/types";
+import type { RiderProfile } from "@goshats/types";
 import { COLORS } from "@/constants/theme";
 
 interface RiderMarkerProps {
-  rider: Rider;
-  onPress: (rider: Rider) => void;
+  rider: RiderProfile;
+  onPress: (rider: RiderProfile) => void;
 }
 
 const TIER_COLORS = {

@@ -25,7 +25,7 @@ export function Header({ title, onBack, rightAction, className = "" }: HeaderPro
       <Text className="font-sans-semibold text-lg text-gray-900 flex-1 text-center">
         {title}
       </Text>
-      <View className="w-10 items-end">{rightAction}</View>
+      <View className="min-w-10 items-end">{rightAction}</View>
     </View>
   );
 }

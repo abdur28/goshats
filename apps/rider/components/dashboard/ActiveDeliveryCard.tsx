@@ -2,8 +2,8 @@ import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { COLORS } from "@/constants/theme";
 import { formatNaira } from "@/lib/format";
 import { callPerson } from "@goshats/calls";
-import { getUser, updateStopStatus } from "@goshats/firebase";
-import type { ConditionAtPickup, Order, OrderStatus, OrderStop, User } from "@goshats/types";
+import { updateStopStatus } from "@goshats/firebase";
+import type { ConditionAtPickup, Order, OrderStatus, OrderStop } from "@goshats/types";
 import { Avatar } from "@goshats/ui";
 import {
   Call,
@@ -13,7 +13,6 @@ import {
   TruckFast,
   Warning2,
 } from "iconsax-react-native";
-import { useEffect, useState } from "react";
 import { Alert, Linking, Pressable, Text, View } from "react-native";
 
 const STATUS_STEP: Record<string, number> = {
@@ -109,19 +108,11 @@ export function ActiveDeliveryCard({
   const paymentUnresolved =
     order.paymentMethod === "card" && order.paymentStatus === "failed";
 
-  const [customer, setCustomer] = useState<User | null>(null);
-
-  useEffect(() => {
-    if (!order.customerId) return;
-    getUser(order.customerId)
-      .then(setCustomer)
-      .catch((e) => console.warn("[ActiveDeliveryCard] getUser failed:", e));
-  }, [order.customerId]);
-
-  const customerName = customer
-    ? `${customer.otherName} ${customer.surname}`
-    : "Customer";
-  const customerPhone = customer?.phone ?? null;
+  // The server adds the contacts a moment after the rider accepts.
+  const customerName =
+    order.contacts?.customerName || order.pickup?.contactName || "Customer";
+  const customerPhone =
+    order.contacts?.customerPhone || order.pickup?.contactPhone || null;
 
   const handleCall = () => {
     callPerson({ orderId: order.id, name: customerName, phone: customerPhone });
@@ -167,7 +158,7 @@ export function ActiveDeliveryCard({
       {/* Customer card */}
       <View className="flex-row items-center bg-white rounded-3xl p-4 border border-gray-100 gap-3">
         <Avatar
-          uri={customer?.profilePhotoUrl ?? undefined}
+          uri={order.contacts?.customerPhotoUrl ?? undefined}
           name={customerName}
           size="md"
         />
@@ -195,23 +186,21 @@ export function ActiveDeliveryCard({
           >
             <Message size={18} color="#374151" variant="Bold" />
           </Pressable>
-          {customer && (
-            <Pressable
-              onPress={handleCall}
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 20,
-                backgroundColor: "#F9FAFB",
-                alignItems: "center",
-                justifyContent: "center",
-                borderWidth: 1,
-                borderColor: "#F3F4F6",
-              }}
-            >
-              <Call size={18} color="#374151" variant="Bold" />
-            </Pressable>
-          )}
+          <Pressable
+            onPress={handleCall}
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: "#F9FAFB",
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: "#F3F4F6",
+            }}
+          >
+            <Call size={18} color="#374151" variant="Bold" />
+          </Pressable>
         </View>
       </View>
 
@@ -434,6 +423,18 @@ export function ActiveDeliveryCard({
             </Text>
           </Pressable>
         )
+      )}
+
+      {order.status === "accepted" && !paymentUnresolved && (
+        <Pressable
+          onPress={onCancel}
+          accessibilityRole="button"
+          style={{ alignItems: "center", paddingVertical: 14, marginTop: 4 }}
+        >
+          <Text className="font-sans-medium text-[14px]" style={{ color: "#B91C1C" }}>
+            I can&apos;t do this delivery
+          </Text>
+        </Pressable>
       )}
     </View>
   );

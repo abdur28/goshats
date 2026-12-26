@@ -4,11 +4,7 @@ import { useOrder } from "@/hooks/use-order";
 import { useRider } from "@/hooks/use-rider";
 import { useOrderStore } from "@/store/order-store";
 import { usePricingStore } from "@/store/pricing-store";
-import {
-  addTip,
-  createRating,
-  setOrderCustomerRating,
-} from "@goshats/firebase";
+import { rateOrder } from "@goshats/firebase";
 import { useAuthStore } from "@/store/auth-store";
 import { Header } from "@goshats/ui";
 import { router, useLocalSearchParams } from "expo-router";
@@ -32,7 +28,7 @@ export default function ReviewScreen() {
     _tipAmountKobo: number,
   ) => {
     if (!order || !user) return;
-    const ratingId = await createRating({
+    await rateOrder({
       orderId: order.id,
       raterRole: "customer",
       raterId: user.uid,
@@ -41,8 +37,6 @@ export default function ReviewScreen() {
       review: review || null,
       tipAmountKobo: 0, // Tips disabled for MVP
     });
-    await setOrderCustomerRating(order.id, ratingId);
-    // if (tipAmountKobo > 0) await addTip(order.id, tipAmountKobo); // Tips disabled for MVP
     clearActiveOrder();
     router.replace("/(tabs)" as any);
   };

@@ -153,6 +153,34 @@ export const emailOrderUpdates = onDocumentUpdated(
   }
 );
 
+/** To the team, so a report is not found days later. */
+export const emailProblemReported = onDocumentCreated(
+  { document: "orders/{orderId}/dispute/{id}", secrets: SECRETS, retry: true },
+  async (event) => {
+    const report = event.data?.data();
+    if (!report) return;
+    const { orderId } = event.params;
+    const [settings, customer] = await Promise.all([
+      firestore.doc("settings/app").get(),
+      account("users", report.reporterId),
+    ]);
+    await send(
+      event,
+      `problem/${orderId}/${event.params.id}`,
+      "problem-reported",
+      settings.data()?.supportEmail,
+      {
+        orderId: shortId(orderId),
+        orderPath: orderId,
+        reason: String(report.reason ?? "other").replace(/_/g, " "),
+        description: report.description,
+        name: customer ? `${customer.otherName ?? ""} ${customer.surname ?? ""}`.trim() : "",
+        phone: customer?.phone,
+      }
+    );
+  }
+);
+
 export const emailPayoutSent = onDocumentUpdated(
   { document: "rider_payouts/{payoutId}", secrets: SECRETS, retry: true },
   async (event) => {

@@ -4,7 +4,6 @@ import { router } from "expo-router";
 import {
   Message,
   Notification,
-  Sms,
   Tag,
 } from "iconsax-react-native";
 import { useState } from "react";
@@ -64,7 +63,6 @@ export default function NotificationsScreen() {
   const [prefs, setPrefs] = useState({
     notifyPush: riderProfile?.notifyPush ?? true,
     notifyEmail: riderProfile?.notifyEmail ?? true,
-    notifySms: riderProfile?.notifySms ?? false,
     notifyNewsletter: riderProfile?.notifyNewsletter ?? false,
   });
 
@@ -95,19 +93,9 @@ export default function NotificationsScreen() {
             <ToggleRow
               icon={<Notification size={22} color="#006B3F" variant="TwoTone" />}
               title="Push Notifications"
-              subtitle="Alerts for incoming delivery requests"
+              subtitle="Messages and news. Delivery requests always come through"
               value={prefs.notifyPush}
               onChange={(v) => handleToggle("notifyPush", v)}
-              isLast
-            />
-          </View>
-          <View className="bg-white rounded-3xl shadow-sm border border-gray-100">
-            <ToggleRow
-              icon={<Sms size={22} color="#006B3F" variant="TwoTone" />}
-              title="SMS Alerts"
-              subtitle="Important messages from customers"
-              value={prefs.notifySms}
-              onChange={(v) => handleToggle("notifySms", v)}
               isLast
             />
           </View>

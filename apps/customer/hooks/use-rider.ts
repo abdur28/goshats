@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
-import { listenToRider } from "@goshats/firebase";
-import type { Rider } from "@goshats/types";
+import { listenToRiderProfile } from "@goshats/firebase";
+import type { RiderProfile } from "@goshats/types";
 
 export function useRider(riderId: string | null | undefined) {
-  const [rider, setRider] = useState<Rider | null>(null);
+  const [rider, setRider] = useState<RiderProfile | null>(null);
 
   useEffect(() => {
     if (!riderId) {
@@ -11,7 +11,7 @@ export function useRider(riderId: string | null | undefined) {
       return;
     }
 
-    const unsubscribe = listenToRider(riderId, setRider);
+    const unsubscribe = listenToRiderProfile(riderId, setRider);
     return () => unsubscribe();
   }, [riderId]);
 

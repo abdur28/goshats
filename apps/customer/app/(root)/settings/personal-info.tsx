@@ -2,8 +2,8 @@ import { useAuthStore } from "@/store/auth-store";
 import {
   updateUser,
   uploadProfilePhoto,
-  deleteUser,
-  signOutUser,
+  deleteMyAccount,
+  signOutDeletedAccount,
 } from "@goshats/firebase";
 import { countryFromPhone, normalizePhone, phoneSchema } from "@goshats/types";
 import { Avatar, Header, KeyboardAvoidingView } from "@goshats/ui";
@@ -232,14 +232,19 @@ export default function PersonalInfoScreen() {
           onPress: async () => {
             if (!user) return;
             try {
-              await deleteUser(user.uid);
+              await deleteMyAccount();
             } catch (err: any) {
-              console.error("Delete account error:", err);
-              Alert.alert("Error", "Failed to delete account. Please try again.");
+              // "failed-precondition" carries the reason, written for people.
+              Alert.alert(
+                "Account not deleted",
+                err?.code === "functions/failed-precondition"
+                  ? err.message
+                  : "Something went wrong. Check your internet and try again.",
+              );
               return;
             }
             try {
-              await signOutUser();
+              await signOutDeletedAccount();
             } catch {}
             useAuthStore.getState().clearAuth();
             router.replace("/(auth)/welcome");

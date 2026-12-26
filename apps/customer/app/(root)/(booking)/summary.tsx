@@ -11,7 +11,7 @@ import {
   getPaymentMethods,
   getPromoCode,
   getPromoUsage,
-  getRider,
+  getRiderProfile,
 } from "@goshats/firebase";
 import type { PaymentMethod } from "@goshats/types";
 import { Header, KeyboardAvoidingView } from "@goshats/ui";
@@ -88,11 +88,13 @@ export default function SummaryScreen() {
   // ─── Load saved cards ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!user) return;
-    getPaymentMethods(user.uid).then((cards) => {
-      setSavedCards(cards);
-      const primary = cards.find((c) => c.isPrimary) ?? cards[0] ?? null;
-      setSelectedCard(primary);
-    });
+    getPaymentMethods(user.uid)
+      .then((cards) => {
+        setSavedCards(cards);
+        const primary = cards.find((c) => c.isPrimary) ?? cards[0] ?? null;
+        setSelectedCard(primary);
+      })
+      .catch(() => {});
   }, [user]);
 
   // ─── Pricing ────────────────────────────────────────────────────────────────
@@ -189,7 +191,7 @@ export default function SummaryScreen() {
     try {
       // An order goes to this one rider only, so booking someone who has just
       // left would keep the customer waiting for nobody.
-      const rider = await getRider(selectedRiderId);
+      const rider = await getRiderProfile(selectedRiderId);
       if (!rider?.isOnline || !rider.isAvailable) {
         Alert.alert(
           "Rider no longer available",
@@ -247,8 +249,11 @@ export default function SummaryScreen() {
         pathname: "/(tracking)/[id]",
         params: { id: orderId },
       } as any);
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to place order.");
+    } catch {
+      Alert.alert(
+        "Couldn't place your order",
+        "Nothing was charged. Check your internet and try again.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -723,9 +728,6 @@ export default function SummaryScreen() {
           chargeOnAccept once a rider accepts, never at booking. */}
       <PaystackPaymentModal
         visible={showPaystackModal}
-        amount={5000}
-        email={user?.email ?? ""}
-        metadata={{ tokenization: true, userId: user?.uid }}
         onClose={() => setShowPaystackModal(false)}
         onSuccess={handlePaystackSuccess}
       />

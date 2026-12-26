@@ -6,8 +6,11 @@ import React, {
   type ReactNode,
 } from "react";
 import {
+  addBeforeSignOut,
+  removeFcmToken,
   requestNotificationPermission,
   saveFcmToken,
+  setUnreadBadge,
   listenToNotifications,
   markNotificationRead,
   markAllNotificationsRead,
@@ -33,6 +36,7 @@ const NotificationContext = createContext<NotificationContextType | undefined>(
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuthStore();
+  const profileUid = useAuthStore((s) => s.userProfile?.uid);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   useEffect(() => {
@@ -40,18 +44,30 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!isAuthenticated || !user) return;
+    // There is nowhere to save this phone before the profile exists.
+    if (!profileUid) return;
+    let savedToken: string | null = null;
 
     (async () => {
       try {
         const token = await requestNotificationPermission();
         if (token) {
-          await saveFcmToken(user.uid, token, "users");
+          savedToken = token;
+          await saveFcmToken(profileUid, token, "users");
         }
       } catch {
         // Push notifications unavailable (e.g. Expo Go on iOS)
       }
     })();
+
+    // This phone must not show the account's deliveries once logged out.
+    return addBeforeSignOut(async () => {
+      if (savedToken) await removeFcmToken(profileUid, savedToken, "users");
+    });
+  }, [profileUid]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
 
     const unsubscribe = listenToNotifications(
       "users",
@@ -70,6 +86,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [isAuthenticated, user]);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  useEffect(() => setUnreadBadge(unreadCount), [unreadCount]);
 
   const markRead = async (id: string) => {
     if (!user) return;

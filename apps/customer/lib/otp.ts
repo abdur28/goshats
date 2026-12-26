@@ -26,6 +26,8 @@ export async function requestOTP(email: string): Promise<void> {
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
+    if (res.status === 409) throw new Error("email_in_use");
+    if (res.status === 429) throw new Error("too_many_requests");
     throw new Error(data?.error || "send_failed");
   }
 }
@@ -42,6 +44,7 @@ export async function verifyOTP(
       body: JSON.stringify({ email: email.toLowerCase().trim(), otp: code }),
     });
 
+    if (res.status === 429) return { valid: false, reason: "server_error" };
     const data = await res.json().catch(() => ({}));
 
     if (data?.valid === true) return { valid: true };

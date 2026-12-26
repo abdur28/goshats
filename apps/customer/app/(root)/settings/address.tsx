@@ -46,6 +46,8 @@ export default function AddressModalScreen() {
 
   const handlePlaceSelected = (place: PlaceDetails) => {
     setStreet(place.address);
+    if (place.city) setCity(place.city);
+    if (place.state) setState(place.state);
     setLatitude(place.latitude);
     setLongitude(place.longitude);
     setShowSearch(false);

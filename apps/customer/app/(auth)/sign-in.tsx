@@ -31,6 +31,8 @@ function getFirebaseErrorMessage(code: string): string {
       return "Too many attempts. Please try again later.";
     case "auth/user-disabled":
       return "This account has been disabled.";
+    case "auth/network-request-failed":
+      return "No connection. Check your internet and try again.";
     default:
       return "Something went wrong. Please try again.";
   }
@@ -45,6 +47,10 @@ export default function SignInScreen() {
   const setStoreError = useAuthStore((s) => s.setError);
 
   useEffect(() => () => setStoreError(null), []);
+  // Signed out again straight away: the reason is shown below.
+  useEffect(() => {
+    if (storeError) setLoading(false);
+  }, [storeError]);
 
   const {
     control,
@@ -57,12 +63,12 @@ export default function SignInScreen() {
   const onSubmit = async (data: LoginInput) => {
     setLoading(true);
     setFirebaseError("");
+    setStoreError(null);
     try {
       await signInWithEmail(data.email, data.password);
-      router.replace("/(tabs)/" as any);
+      // The (auth) layout moves on once the profile has loaded.
     } catch (err: any) {
       setFirebaseError(getFirebaseErrorMessage(err?.code ?? ""));
-    } finally {
       setLoading(false);
     }
   };

@@ -4,8 +4,9 @@ import { useOrders } from "@/hooks/use-orders";
 import type { Order } from "@goshats/types";
 import { Skeleton } from "@goshats/ui";
 import { Timestamp } from "firebase/firestore";
+import { useFocusEffect } from "expo-router";
 import { DocumentText } from "iconsax-react-native";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -68,9 +69,12 @@ function getSectionTitle(ts: Timestamp | any): string {
   if (!date) return "Older";
 
   const now = new Date();
-  const diffDays = Math.floor((now.getTime() - date.getTime()) / 86400000);
+  // Calendar days, so yesterday evening is never listed under "Today".
+  const midnight = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((midnight(now) - midnight(date)) / 86400000);
 
-  if (diffDays === 0) return "Today";
+  if (diffDays <= 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays <= 7) return "This Week";
   if (diffDays <= 30) return "This Month";
@@ -130,9 +134,12 @@ export default function OrdersScreen() {
   const [activeFilter, setActiveFilter] = useState<Filter>("All");
   const { orders, isLoading, error, loadMore, refresh, hasMore } = useOrders();
 
-  useEffect(() => {
-    refresh();
-  }, []);
+  // Each time the tab opens: an order may have been placed or finished since.
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+    }, [refresh]),
+  );
 
   const filtered =
     activeFilter === "All"

@@ -97,7 +97,21 @@ export const useBookingStore = create<BookingState>((set) => ({
     set({ selectedRiderId, selectedRiderTier, tierMultiplier }),
   setSchedule: (isScheduled, scheduledPickupAt) =>
     set({ isScheduled, scheduledPickupAt: scheduledPickupAt ?? null }),
-  setPricing: (pricing) => set(pricing),
+  // The discount was worked out from the old price, so it has to be entered
+  // again when the price changes (another rider or route).
+  setPricing: (pricing) =>
+    set((state) =>
+      state.fareAmountKobo === pricing.fareAmountKobo &&
+      state.bookingFeeKobo === pricing.bookingFeeKobo
+        ? {
+            ...pricing,
+            totalAmountKobo: Math.max(
+              0,
+              pricing.totalAmountKobo - state.promoDiscountKobo,
+            ),
+          }
+        : { ...pricing, promoCode: null, promoDiscountKobo: 0 },
+    ),
   setPromo: (promoCode, promoDiscountKobo) =>
     set((state) => ({
       promoCode,

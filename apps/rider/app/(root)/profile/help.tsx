@@ -28,18 +28,18 @@ const buildFaqSections = (riderSharePercent: number | null) => [
       {
         q: "How are my earnings calculated?",
         a:
-          "Earnings are calculated based on a base fare plus distance and wait time." +
+          "Each fare is a base price plus the distance and any extra stops." +
           (riderSharePercent === null
             ? ""
             : ` You keep ${riderSharePercent}% of each delivery fare.`),
       },
       {
         q: "When do I get paid?",
-        a: "Your earnings are sent to your attached bank account every Tuesday for the previous week (Monday-Sunday).",
+        a: "For deliveries paid by card, your share goes to your bank account right after you deliver. For cash deliveries, you collect the money yourself. If you haven't added a bank account, your share waits in Earnings until you withdraw it.",
       },
       {
         q: "What if a customer cancels?",
-        a: "If a customer cancels after you've arrived at the pick-up location, you'll receive a cancellation fee compensation.",
+        a: "The delivery stops and you can take new requests straight away. Customers can't cancel once you have arrived at the pickup.",
       },
     ],
   },
@@ -48,7 +48,7 @@ const buildFaqSections = (riderSharePercent: number | null) => [
     items: [
       {
         q: "How do I accept multiple orders?",
-        a: "Currently, GoShats only dispatches one order at a time to ensure maximum reliability and speed for the customer.",
+        a: "You carry one delivery at a time. New requests come in once you finish the current one.",
       },
       {
         q: "What if the customer is unreachable?",
@@ -61,11 +61,11 @@ const buildFaqSections = (riderSharePercent: number | null) => [
     items: [
       {
         q: "How do I update my vehicle?",
-        a: "Go to Profile → Vehicle Details. Any updates will require admin verification before you can go online again.",
+        a: "Go to Profile → Vehicle Details. Upload the new papers under Documents & Verification too.",
       },
       {
         q: "Why was my account suspended?",
-        a: "Accounts may be suspended for falling below a 4.0 rating, severe customer complaints, or document expiration. Contact support to appeal.",
+        a: "This can happen after serious customer complaints or when your documents are missing or expired. Contact support to find out why.",
       },
     ],
   },
@@ -181,7 +181,7 @@ export default function HelpScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => Linking.openURL("https://goshats.vercel.app/contact")}
+            onPress={() => Linking.openURL("https://www.goshats.com/contact")}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">
@@ -192,7 +192,7 @@ export default function HelpScreen() {
                 Full FAQ
               </Text>
               <Text className="font-sans text-sm text-gray-500">
-                goshats.vercel.app/contact
+                www.goshats.com/contact
               </Text>
             </View>
           </Pressable>

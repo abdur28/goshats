@@ -20,19 +20,19 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "How do I track my order?",
-        a: "Once your order is confirmed, head to the Activity tab. You'll see a live map with your rider's location and estimated arrival time.",
+        a: "Open the order from the home screen or the Activity tab. Once a rider accepts, you can follow them live on the map.",
       },
       {
         q: "What do I do if my order is late?",
-        a: "Check the Activity tab for the latest status. If the rider is significantly delayed, tap the rider's card to call them directly, or contact our support team.",
+        a: "Open the order to see where your rider is, and call or message them from there. If you can't reach them, contact our support team.",
       },
       {
         q: "Can I cancel my order?",
-        a: "You can cancel within 2 minutes of placing an order from the Orders tab. After that, please contact support as the rider may already be en route.",
+        a: "Yes, until the rider reaches the pickup. Open the order and tap Cancel Order. If you paid by card, the money is returned to it.",
       },
       {
         q: "What if my item arrives damaged?",
-        a: "Take a photo immediately and contact support via chat or email. We'll review and process a refund or replacement within 24 hours.",
+        a: "Take a photo straight away. Then open the order, tap Report a problem and add the photo. We'll check what happened and answer you in the app.",
       },
     ],
   },
@@ -41,15 +41,15 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "What payment methods are accepted?",
-        a: "We accept all major debit and credit cards, as well as bank transfers. You can manage your saved cards from Profile → Manage Payments.",
+        a: "Cash on delivery, and debit or credit cards. A card is only charged when a rider accepts. You can manage your saved cards from Profile → Manage Payments.",
       },
       {
         q: "How long do refunds take?",
-        a: "Refunds are processed within 3–5 business days back to your original payment method. You'll receive an email confirmation once initiated.",
+        a: "If a delivery you paid for by card is cancelled, we send the money back automatically. Your bank can take up to 10 working days to show it.",
       },
       {
         q: "Is my payment information secure?",
-        a: "Yes. We use industry-standard encryption and never store raw card details. Payments are processed through Paystack, a PCI-DSS compliant gateway.",
+        a: "Yes. You type your card details on Paystack's own secure page. GoShats never sees or keeps your card number.",
       },
     ],
   },
@@ -173,7 +173,7 @@ export default function HelpScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => Linking.openURL("https://goshats.vercel.app/contact")}
+            onPress={() => Linking.openURL("https://www.goshats.com/contact")}
             className="bg-white rounded-3xl shadow-sm border border-gray-100 flex-row items-center py-[18px] px-6 active:bg-gray-50"
           >
             <View className="w-12 h-12 rounded-full bg-primary/10 items-center justify-center mr-4">
@@ -184,7 +184,7 @@ export default function HelpScreen() {
                 Full FAQ
               </Text>
               <Text className="font-sans text-sm text-gray-500">
-                goshats.vercel.app/contact
+                www.goshats.com/contact
               </Text>
             </View>
           </Pressable>

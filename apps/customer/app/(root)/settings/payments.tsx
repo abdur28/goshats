@@ -114,8 +114,12 @@ export default function PaymentsScreen() {
         text: "Remove",
         style: "destructive",
         onPress: async () => {
-          await removePaymentMethod(user.uid, id);
-          setMethods((prev) => prev.filter((m) => m.id !== id));
+          try {
+            await removePaymentMethod(user.uid, id);
+            setMethods((prev) => prev.filter((m) => m.id !== id));
+          } catch {
+            Alert.alert("Couldn't remove the card", "Please try again.");
+          }
         },
       },
     ]);
@@ -125,8 +129,12 @@ export default function PaymentsScreen() {
     if (!user) return;
     const already = methods.find((m) => m.id === id)?.isPrimary;
     if (already) return;
-    await setPrimaryPaymentMethod(user.uid, id);
-    setMethods((prev) => prev.map((m) => ({ ...m, isPrimary: m.id === id })));
+    try {
+      await setPrimaryPaymentMethod(user.uid, id);
+      setMethods((prev) => prev.map((m) => ({ ...m, isPrimary: m.id === id })));
+    } catch {
+      Alert.alert("Couldn't change your main card", "Please try again.");
+    }
   };
 
   // Card save is handled server-side via webhook.
@@ -334,9 +342,6 @@ export default function PaymentsScreen() {
 
       <PaystackPaymentModal
         visible={showAddCard}
-        amount={5000}
-        email={user?.email ?? ""}
-        metadata={{ tokenization: true, userId: user?.uid }}
         onClose={() => setShowAddCard(false)}
         onSuccess={handleAddCardSuccess}
       />

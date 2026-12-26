@@ -141,7 +141,7 @@ export default function WelcomeScreen() {
           <Text className="text-xs leading-[18px] text-gray-400 font-sans text-center mt-1">
             By continuing you agree to our{" "}
             <Text
-              onPress={() => Linking.openURL("https://goshats.vercel.app/terms")}
+              onPress={() => Linking.openURL("https://www.goshats.com/terms")}
               className="font-sans-medium text-gray-700 underline"
             >
               Terms of Use
@@ -149,7 +149,7 @@ export default function WelcomeScreen() {
             and{" "}
             <Text
               onPress={() =>
-                Linking.openURL("https://goshats.vercel.app/privacy")
+                Linking.openURL("https://www.goshats.com/privacy")
               }
               className="font-sans-medium text-gray-700 underline"
             >

@@ -5,10 +5,12 @@ import { useOrder } from "@/hooks/use-order";
 import { useRider } from "@/hooks/use-rider";
 import { formatNaira } from "@/lib/format";
 import { useAuthStore } from "@/store/auth-store";
+import { useBookingStore } from "@/store/booking-store";
 import { useOrderStore } from "@/store/order-store";
 import {
   cancelOrder,
   getPaymentMethods,
+  getStops,
   updateOrderPaymentMethod,
 } from "@goshats/firebase";
 import type { PaymentMethod } from "@goshats/types";
@@ -51,6 +53,7 @@ export default function TrackingScreen() {
   const { order, isLoading } = useOrder(id ?? null);
   const rider = useRider(order?.riderId);
   const [cancelling, setCancelling] = useState(false);
+  const [rebooking, setRebooking] = useState(false);
   const { clearActiveOrder } = useOrderStore();
   const { user } = useAuthStore();
 
@@ -162,8 +165,39 @@ export default function TrackingScreen() {
   // Prevent users from viewing orders that don't belong to them
   if (user && order.customerId !== user.uid) return notFoundScreen;
 
+  // The rider may still be on the way to the pickup, but has no package yet.
+  const canCancel = order.status === "pending" || order.status === "accepted";
+
+  /** Same delivery, another rider: only the rider has to be chosen again. */
+  const handleBookAgain = async () => {
+    setRebooking(true);
+    try {
+      const stops = order.isMultiStop ? await getStops(order.id) : [];
+      const booking = useBookingStore.getState();
+      booking.resetBooking();
+      booking.setPickup(order.pickup);
+      booking.setDropoff(order.dropoff);
+      stops.forEach(({ address, location, contactName, contactPhone, notes }) =>
+        booking.addStop({ address, location, contactName, contactPhone, notes }),
+      );
+      booking.setLoadDetails(
+        order.loadType,
+        order.loadDescription,
+        order.isHighValue,
+        order.declaredValueKobo,
+      );
+      router.replace("/(booking)/riders" as any);
+    } catch {
+      Alert.alert("Couldn't open it", "Check your internet and try again.");
+    } finally {
+      setRebooking(false);
+    }
+  };
+
   const handleCancel = () => {
-    Alert.alert("Cancel Order", "Are you sure you want to cancel this order?", [
+    Alert.alert("Cancel Order", order.status === "accepted"
+      ? "Your rider is already on the way. Are you sure you want to cancel? Card payments are refunded."
+      : "Are you sure you want to cancel this order?", [
       { text: "No", style: "cancel" },
       {
         text: "Yes, Cancel",
@@ -174,7 +208,10 @@ export default function TrackingScreen() {
             await cancelOrder(order.id, "Cancelled by customer");
             router.back();
           } catch {
-            Alert.alert("Error", "Could not cancel order. Try again.");
+            Alert.alert(
+              "Couldn't cancel",
+              "Your rider may already have the package. Check your internet and try again.",
+            );
           } finally {
             setCancelling(false);
           }
@@ -506,7 +543,7 @@ export default function TrackingScreen() {
                     callPerson({
                       orderId: id,
                       name: `${rider.otherName} ${rider.surname}`,
-                      phone: rider.phone,
+                      phone: order.contacts?.riderPhone ?? null,
                     })
                   }
                   style={{
@@ -554,8 +591,36 @@ export default function TrackingScreen() {
           />
         </View>
 
-        {/* Cancel button — pending only */}
-        {order.status === "pending" && (
+        {order.status === "cancelled" && (
+          <Pressable
+            onPress={handleBookAgain}
+            disabled={rebooking}
+            accessibilityRole="button"
+            style={{
+              marginTop: 14,
+              backgroundColor: COLORS.primary,
+              borderRadius: 9999,
+              paddingVertical: 16,
+              alignItems: "center",
+            }}
+          >
+            {rebooking ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text
+                style={{
+                  fontFamily: "PolySans-Bulky",
+                  fontSize: 15,
+                  color: "#fff",
+                }}
+              >
+                Choose another rider
+              </Text>
+            )}
+          </Pressable>
+        )}
+
+        {canCancel && (
           <Pressable
             onPress={handleCancel}
             disabled={cancelling}

@@ -1,8 +1,9 @@
 import { signOutGoogle } from "@/lib/google-auth";
+import { loadOrCreateProfile } from "@/lib/user-profile";
 import { useAppSettingsStore } from "@/store/app-settings-store";
 import { useAuthStore } from "@/store/auth-store";
 import { usePricingStore } from "@/store/pricing-store";
-import { getUser, getRider, listenToAppSettings, listenToPricingSettings, onAuthStateChange, signOutUser, reportError, installGlobalErrorHandlers } from "@goshats/firebase";
+import { listenToAppSettings, listenToPricingSettings, onAuthStateChange, reportError, installGlobalErrorHandlers } from "@goshats/firebase";
 import { AppGate } from "@goshats/ui";
 import Constants from "expo-constants";
 import { useFonts } from "expo-font";
@@ -148,38 +149,22 @@ export default function RootLayout() {
   useEffect(() => {
     const unsubscribe = onAuthStateChange(async (firebaseUser) => {
       if (firebaseUser) {
+        // The sign-up screens let the account in once its profile is saved.
+        if (useAuthStore.getState().signingUp) return;
         try {
-          const profile = await getUser(firebaseUser.uid);
-          if (!profile) {
-            // No customer doc — check if this is a rider account
-            const riderProfile = await getRider(firebaseUser.uid);
-            if (riderProfile) {
-              // Wrong role: rider trying to use customer app
-              await signOutUser();
-              await signOutGoogle();
-              store.clearAuth();
-              store.setError("wrong_role");
-              store.setLoading(false);
-              store.setAuthInitialized(true);
-              return;
-            }
-            // No profile at all — new user mid-registration, allow through
-          }
-          // Block suspended/deleted accounts
-          if (profile && profile.status !== "active") {
-            await signOutUser();
-            await signOutGoogle();
-            store.clearAuth();
-            store.setError("account_suspended");
-            store.setLoading(false);
-            store.setAuthInitialized(true);
-            return;
-          }
+          const profile = await loadOrCreateProfile(firebaseUser);
           store.setUser(firebaseUser);
           store.setUserProfile(profile);
-        } catch (err) {
-          if (__DEV__) console.error("Error fetching user profile:", err);
-          store.setUser(firebaseUser);
+        } catch (err: any) {
+          if (["wrong_role", "account_suspended"].includes(err?.message)) {
+            await signOutGoogle();
+            store.clearAuth();
+            store.setError(err.message);
+          } else {
+            // Most likely no network. The profile follows once it is back.
+            if (__DEV__) console.error("Error fetching user profile:", err);
+            store.setUser(firebaseUser);
+          }
         }
       } else {
         store.clearAuth();
@@ -203,6 +188,12 @@ export default function RootLayout() {
             <AppGate
               maintenanceMode={appSettings?.maintenanceMode}
               maintenanceMessage={appSettings?.maintenanceMessage}
+              minimumVersion={appSettings?.minimumCustomerAppVersion}
+              version={Constants.expoConfig?.version}
+              storeLinks={{
+                ios: "https://apps.apple.com/ng/app/goshats/id6761738546",
+                android: "https://play.google.com/store/apps/details?id=com.goshats.customer",
+              }}
             >
               <Slot />
             </AppGate>

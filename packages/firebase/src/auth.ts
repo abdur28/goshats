@@ -31,6 +31,31 @@ export async function registerWithEmail(
   return result.user;
 }
 
+/**
+ * Creates the account, or signs in to it when an earlier sign-up stopped
+ * halfway. The caller decides from the profile whether it is really new.
+ */
+export async function registerOrResume(
+  email: string,
+  password: string
+): Promise<{ user: FirebaseUser; isNew: boolean }> {
+  try {
+    return { user: await registerWithEmail(email, password), isNew: true };
+  } catch (error: any) {
+    if (error?.code !== "auth/email-already-in-use") throw error;
+    try {
+      return { user: await signInWithEmail(email, password), isNew: false };
+    } catch {
+      throw error;
+    }
+  }
+}
+
+/** False for people who only ever used Google or Apple. */
+export function hasPassword(user: FirebaseUser | null): boolean {
+  return !!user?.providerData.some((p) => p.providerId === "password");
+}
+
 export async function signInWithGoogle(
   idToken: string
 ): Promise<FirebaseUser> {
@@ -52,18 +77,29 @@ export async function signInWithApple(
   return result.user;
 }
 
-let beforeSignOut: (() => Promise<void>) | null = null;
+const beforeSignOut = new Set<() => Promise<void>>();
 
-/** Runs while the user is still signed in, e.g. to stop calls ringing here. */
-export function setBeforeSignOut(task: (() => Promise<void>) | null): void {
-  beforeSignOut = task;
+/**
+ * Runs while the user is still signed in, e.g. to stop calls ringing here.
+ * Returns a function that takes the task away again.
+ */
+export function addBeforeSignOut(task: () => Promise<void>): () => void {
+  beforeSignOut.add(task);
+  return () => {
+    beforeSignOut.delete(task);
+  };
+}
+
+/** Skips the tasks above, for an account that no longer exists. */
+export async function signOutDeletedAccount(): Promise<void> {
+  await signOut(auth);
 }
 
 export async function signOutUser(): Promise<void> {
-  if (beforeSignOut) {
+  if (beforeSignOut.size > 0) {
     // Signing out must still work offline, so never wait long for this.
     await Promise.race([
-      beforeSignOut().catch(() => {}),
+      Promise.allSettled([...beforeSignOut].map((task) => task())),
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ]);
   }

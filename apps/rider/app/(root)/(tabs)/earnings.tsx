@@ -1,14 +1,14 @@
 import { EarningsHeroCard } from "@/components/earnings/EarningsHeroCard";
 import { COLORS } from "@/constants/theme";
 import { useEarnings } from "@/hooks/use-earnings";
-import { requestWithdrawal } from "@goshats/firebase";
+import { callableMessage, requestWithdrawal } from "@goshats/firebase";
 import { Skeleton } from "@goshats/ui";
 import { DocumentText, MoneySend, WalletAdd } from "iconsax-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuthStore } from "@/store/auth-store";
-import { formatNaira } from "@/lib/format";
+import { formatDate, formatNaira } from "@/lib/format";
 
 const PERIODS = [
   { label: "Today", value: "today" },
@@ -16,6 +16,12 @@ const PERIODS = [
   { label: "This Month", value: "month" },
   { label: "All Time", value: "all" },
 ] as const;
+
+const PAYOUT_STATUS: Record<string, string> = {
+  completed: "Sent to your bank",
+  processing: "On its way",
+  failed: "Failed, money back in your balance",
+};
 
 function PayoutSkeleton() {
   return (
@@ -62,7 +68,10 @@ export default function EarningsScreen() {
       // The callable's messages are written for riders to read.
       Alert.alert(
         "Withdrawal failed",
-        error?.message || "Something went wrong. Your balance is unchanged.",
+        callableMessage(
+          error,
+          "We couldn't reach the server. Check your payout history before you try again.",
+        ),
       );
     } finally {
       setWithdrawing(false);
@@ -186,11 +195,16 @@ export default function EarningsScreen() {
                 <Text className="text-gray-900 font-sans-semibold text-[15px] mb-0.5">
                   {formatNaira(payout.amountKobo)}
                 </Text>
-                <Text className="text-gray-500 font-sans-medium text-[12px] capitalize">
-                  {payout.status}
+                <Text className="text-gray-500 font-sans-medium text-[12px]">
+                  {PAYOUT_STATUS[payout.status] ?? "Processing"}
                 </Text>
               </View>
             </View>
+            {payout.createdAt && (
+              <Text className="text-gray-400 font-sans text-[12px]">
+                {formatDate(payout.createdAt, { day: "numeric", month: "short", year: "numeric" })}
+              </Text>
+            )}
           </View>
         )}
         ListEmptyComponent={

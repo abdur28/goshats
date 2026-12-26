@@ -1,6 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
-import { applyReferralCode, registerWithEmail } from "@goshats/firebase";
-import { createRider } from "@goshats/firebase/src/firestore/riders";
+import {
+  applyReferralCode,
+  getUser,
+  registerOrResume,
+  signOutUser,
+} from "@goshats/firebase";
+import { useAuthStore } from "@/store/auth-store";
+import { getSessionId } from "@/lib/session-id";
+import { createRider, getRider, updateRider } from "@goshats/firebase/src/firestore/riders";
 import { phoneSchema } from "@goshats/types";
 import { Button, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -81,6 +88,10 @@ function getFirebaseErrorMessage(code: string): string {
       return "Invalid email address.";
     case "auth/weak-password":
       return "Password is too weak.";
+    case "auth/network-request-failed":
+      return "No connection. Check your internet and try again.";
+    case "wrong_role":
+      return "This email is used by a customer account. Please register with another email.";
     default:
       return "Something went wrong. Please try again.";
   }
@@ -156,49 +167,70 @@ export default function RegisterScreen() {
     const data = result.data;
     setLoading(true);
     setFirebaseError("");
+    const store = useAuthStore.getState();
+    let signedIn = false;
+    store.setSigningUp(true);
     try {
-      const firebaseUser = await registerWithEmail(
+      const { user: firebaseUser, isNew } = await registerOrResume(
         pendingPersonal.email,
         pendingPersonal.password,
       );
-      await createRider(firebaseUser.uid, {
-        surname: pendingPersonal.surname,
-        otherName: pendingPersonal.otherName,
-        email: pendingPersonal.email,
-        phone: pendingPersonal.phone,
-        profilePhotoUrl: null,
-        vehicleType,
-        vehiclePlate: data.vehiclePlate.toUpperCase(),
-        vehicleModel: data.vehicleModel,
-        vehicleColor: data.vehicleColor,
-        vehicleYear: parseInt(data.vehicleYear),
-        currentLocation: null,
-        geohash: null,
-        isOnline: false,
-        isAvailable: false,
-        status: "pending",
-        tier: "standard",
-        totalTrips: 0,
-        totalEarningsKobo: 0,
-        // These are the fields the payout pipeline and admin actually read
-        // (see Rider in @goshats/types). `pendingEarningsKobo` was written here
-        // but referenced nowhere, while these three were never initialised and
-        // only sprang into existence on the first FieldValue.increment().
-        withdrawableBalanceKobo: 0,
-        processingPayoutsKobo: 0,
-        completedPayoutsKobo: 0,
-        averageRating: 0,
-        totalRatings: 0,
-        fcmTokens: [],
-        notifyPush: true,
-        notifyEmail: true,
-        notifySms: true,
-      });
-      await saveReferralCode(pendingPersonal.referralCode);
+      signedIn = true;
+      // An earlier try may have got as far as saving the application.
+      let profile = isNew ? null : await getRider(firebaseUser.uid);
+      if (!profile && !isNew && (await getUser(firebaseUser.uid))) {
+        throw new Error("wrong_role");
+      }
+      if (!profile) {
+        await createRider(firebaseUser.uid, {
+          surname: pendingPersonal.surname,
+          otherName: pendingPersonal.otherName,
+          email: pendingPersonal.email,
+          phone: pendingPersonal.phone,
+          profilePhotoUrl: null,
+          vehicleType,
+          vehiclePlate: data.vehiclePlate.toUpperCase(),
+          vehicleModel: data.vehicleModel,
+          vehicleColor: data.vehicleColor,
+          vehicleYear: parseInt(data.vehicleYear),
+          currentLocation: null,
+          geohash: null,
+          isOnline: false,
+          isAvailable: false,
+          status: "pending",
+          tier: "standard",
+          totalTrips: 0,
+          totalEarningsKobo: 0,
+          // These are the fields the payout pipeline and admin actually read
+          // (see Rider in @goshats/types). `pendingEarningsKobo` was written here
+          // but referenced nowhere, while these three were never initialised and
+          // only sprang into existence on the first FieldValue.increment().
+          withdrawableBalanceKobo: 0,
+          processingPayoutsKobo: 0,
+          completedPayoutsKobo: 0,
+          averageRating: 0,
+          totalRatings: 0,
+          fcmTokens: [],
+          notifyPush: true,
+          notifyEmail: true,
+          notifySms: true,
+        });
+        await saveReferralCode(pendingPersonal.referralCode);
+        profile = await getRider(firebaseUser.uid);
+      }
+      // Already approved: this phone is the one in use from now on.
+      if (profile?.status === "approved") {
+        await updateRider(firebaseUser.uid, { activeDeviceId: getSessionId() });
+      }
+      store.setRiderProfile(profile);
+      store.setUser(firebaseUser);
       router.replace("/(auth)/pending-approval" as any);
     } catch (err: any) {
-      setFirebaseError(getFirebaseErrorMessage(err?.code ?? ""));
+      // They can press the button again: it carries on where it stopped.
+      if (signedIn) await signOutUser().catch(() => {});
+      setFirebaseError(getFirebaseErrorMessage(err?.code || err?.message));
     } finally {
+      store.setSigningUp(false);
       setLoading(false);
     }
   };
@@ -442,7 +474,7 @@ export default function RegisterScreen() {
               By applying you agree to our{" "}
               <Text
                 onPress={() =>
-                  Linking.openURL("https://goshats.vercel.app/terms")
+                  Linking.openURL("https://www.goshats.com/terms")
                 }
                 className="font-sans-medium text-gray-700 underline"
               >
@@ -451,7 +483,7 @@ export default function RegisterScreen() {
               and{" "}
               <Text
                 onPress={() =>
-                  Linking.openURL("https://goshats.vercel.app/privacy")
+                  Linking.openURL("https://www.goshats.com/privacy")
                 }
                 className="font-sans-medium text-gray-700 underline"
               >

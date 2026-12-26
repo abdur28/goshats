@@ -1,5 +1,6 @@
 import BookingMapView from "@/components/map/BookingMapView";
 import ChatInput from "@/components/tracking/ChatInput";
+import ProblemCard from "@/components/tracking/ProblemCard";
 import OrderStatusTimeline from "@/components/tracking/OrderStatusTimeline";
 import { COLORS } from "@/constants/theme";
 import { formatNaira } from "@/lib/format";
@@ -7,6 +8,7 @@ import { useOrder } from "@/hooks/use-order";
 import { useRider } from "@/hooks/use-rider";
 import { useTracking } from "@/hooks/use-tracking";
 import { callPerson } from "@goshats/calls";
+import type { Order } from "@goshats/types";
 import { Avatar, Header, Skeleton } from "@goshats/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import {
@@ -54,6 +56,24 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: "#EF4444",
 };
 
+function paymentLabel(
+  order: Pick<Order, "paymentMethod" | "paymentStatus" | "status">,
+): string {
+  const { paymentMethod, paymentStatus, status } = order;
+  if (paymentStatus === "refunded") return "Refunded to your card";
+  if (paymentMethod === "cash") {
+    if (status === "delivered") return "Paid in cash";
+    return status === "cancelled" ? "Nothing to pay" : "Cash on delivery";
+  }
+  if (paymentStatus === "paid") {
+    return status === "cancelled" ? "Refund on its way" : "Paid by card";
+  }
+  if (status === "cancelled") return "Your card was not charged";
+  return paymentStatus === "failed"
+    ? "Card payment didn't go through"
+    : "Card, charged when a rider accepts";
+}
+
 export default function OrderDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { order, isLoading } = useOrder(id ?? null);
@@ -99,7 +119,7 @@ export default function OrderDetailsScreen() {
     callPerson({
       orderId: order.id,
       name: `${rider.otherName} ${rider.surname}`,
-      phone: rider.phone,
+      phone: order.contacts?.riderPhone ?? null,
     });
   };
 
@@ -619,10 +639,11 @@ export default function OrderDetailsScreen() {
               textAlign: "right",
             }}
           >
-            {order.paymentMethod === "card" ? "Paid by card" : "Cash on delivery"} ·{" "}
-            {order.paymentStatus}
+            {paymentLabel(order)}
           </Text>
         </View>
+
+        <ProblemCard order={order} />
       </ScrollView>
     </SafeAreaView>
   );

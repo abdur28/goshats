@@ -61,7 +61,8 @@ export function listenToOrder(
       return;
     }
     callback({ id: snap.id, ...snap.data() } as Order);
-  });
+    // Refused for an order that doesn't exist or belongs to someone else.
+  }, () => callback(null));
 }
 
 export async function getUserOrders(
@@ -197,16 +198,6 @@ export async function updateOrderPaymentMethod(
   await updateDoc(doc(db, "orders", orderId), {
     paymentMethod,
     paymentMethodId,
-    updatedAt: serverTimestamp(),
-  });
-}
-
-export async function setOrderCustomerRating(
-  orderId: string,
-  ratingId: string
-): Promise<void> {
-  await updateDoc(doc(db, "orders", orderId), {
-    customerRatingId: ratingId,
     updatedAt: serverTimestamp(),
   });
 }

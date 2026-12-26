@@ -32,6 +32,8 @@ export async function POST(request: Request) {
       headers: {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
+        // Limits apply to each person, not to this server as a whole.
+        "x-client-ip": (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim(),
       },
       body: JSON.stringify({ email }),
     });

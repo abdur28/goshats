@@ -1,6 +1,6 @@
 import { useLocationStore } from "@/store/location-store";
 import { getNearbyRiders } from "@goshats/firebase";
-import type { Rider } from "@goshats/types";
+import type { RiderProfile } from "@goshats/types";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -23,7 +23,7 @@ export function useNearbyRiders(
   const latitude = origin ? Number(origin.latitude.toFixed(3)) : null;
   const longitude = origin ? Number(origin.longitude.toFixed(3)) : null;
 
-  const [riders, setRiders] = useState<Rider[]>([]);
+  const [riders, setRiders] = useState<RiderProfile[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);

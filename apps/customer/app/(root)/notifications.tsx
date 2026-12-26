@@ -1,5 +1,6 @@
 import { Header } from "@goshats/ui";
 import { useNotificationContext } from "@/context/NotificationContext";
+import { openNotification } from "@/lib/notifications";
 import { router } from "expo-router";
 import type { AppNotification } from "@goshats/types";
 import type { Timestamp } from "firebase/firestore";
@@ -99,23 +100,11 @@ export default function NotificationsScreen() {
   const { notifications, unreadCount, markRead, markAllRead, removeNotification } =
     useNotificationContext();
 
-  const handleNotificationPress = async (item: AppNotification) => {
+  const handleNotificationPress = (item: AppNotification) => {
     // Mark as read
-    if (!item.isRead) {
-      await markRead(item.id);
-    }
-
-    // Deep link based on notification data
-    if (item.data?.orderId) {
-      router.push({
-        pathname: "/(root)/(tracking)/[id]",
-        params: { id: item.data.orderId },
-      });
-    } else if (item.data?.screen === "payments") {
-      router.push("/(root)/settings/payments");
-    } else if (item.type === "referral_reward") {
-      router.push("/(root)/settings/referrals");
-    }
+    // Not awaited: without a network it would never open.
+    if (!item.isRead) void markRead(item.id).catch(() => {});
+    openNotification(item.data);
   };
 
   const renderRightActions = (id: string) => {

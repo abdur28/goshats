@@ -3,16 +3,16 @@ import { Redirect, Stack, useSegments } from "expo-router";
 
 export default function AuthLayout() {
   const { isAuthenticated, authInitialized, riderProfile } = useAuthStore();
-  const segments = useSegments();
+  const screen = (useSegments() as string[])[1];
+  const isWaiting =
+    riderProfile?.status === "pending" || riderProfile?.status === "suspended";
 
-  // Don't redirect if we're already on pending-approval (avoids infinite loop)
-  const isOnPendingApproval = (segments as string[]).includes("pending-approval");
-
-  if (authInitialized && isAuthenticated && !isOnPendingApproval) {
-    if (riderProfile?.status === "pending" || riderProfile?.status === "suspended") {
+  if (authInitialized && isAuthenticated) {
+    if (!isWaiting) return <Redirect href="/(root)/(tabs)/dashboard" />;
+    // Not when already there: that would redirect forever.
+    if (screen !== "pending-approval" && screen !== "documents") {
       return <Redirect href="/(auth)/pending-approval" />;
     }
-    return <Redirect href="/(root)/(tabs)/dashboard" />;
   }
 
   return (

@@ -76,7 +76,9 @@ export default function SavedAddressesScreen() {
             )}
           </View>
           <Text className="text-[13px] font-sans text-gray-500 leading-snug">
-            {item.street}, {item.city}
+            {item.street.includes(item.city)
+              ? item.street
+              : `${item.street}, ${item.city}`}
           </Text>
         </View>
         <Pressable

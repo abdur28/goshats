@@ -1,6 +1,7 @@
 import {
   collection,
-  addDoc,
+  doc,
+  writeBatch,
   getDocs,
   query,
   where,
@@ -13,14 +14,18 @@ import type { Rating } from "@goshats/types";
 
 const ratingsRef = collection(db, "ratings");
 
-export async function createRating(
+/** Saves the customer's rating and marks the order rated, both or neither. */
+export async function rateOrder(
   data: Omit<Rating, "id" | "createdAt">
-): Promise<string> {
-  const ref = await addDoc(ratingsRef, {
-    ...data,
-    createdAt: serverTimestamp(),
+): Promise<void> {
+  const ref = doc(ratingsRef);
+  const batch = writeBatch(db);
+  batch.set(ref, { ...data, createdAt: serverTimestamp() });
+  batch.update(doc(db, "orders", data.orderId), {
+    customerRatingId: ref.id,
+    updatedAt: serverTimestamp(),
   });
-  return ref.id;
+  await batch.commit();
 }
 
 export async function getOrderRatings(orderId: string): Promise<Rating[]> {

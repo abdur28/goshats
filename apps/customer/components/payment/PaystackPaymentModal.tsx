@@ -1,296 +1,98 @@
 import { COLORS } from "@/constants/theme";
-import { generatePaystackReference } from "@/lib/paystack";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { callableMessage, startCardSave, type CardSave } from "@goshats/firebase";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
-import { KeyboardAvoidingView } from "@goshats/ui";
+import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
-import CardPaymentForm, { CardData } from "./CardPaymentForm";
-import OTPInput from "./OTPInput";
-
-type PaymentStep =
-  | "card_input"
-  | "otp"
-  | "pin"
-  | "phone"
-  | "birthday"
-  | "3ds"
-  | "pending";
-
-interface ChargeResponse {
-  reference: string;
-  status: string;
-  display_text?: string | null;
-  url?: string | null;
-  next_action?: string | null;
-}
 
 interface PaystackPaymentModalProps {
-  amount: number; // kobo
-  email: string;
   visible: boolean;
   onClose: () => void;
   onSuccess: (reference: string) => void;
-  /**
-   * Forwarded to Paystack and echoed back on the charge.success webhook, which
-   * is what decides how the payment is handled. A card save must pass
-   * `{ tokenization: true, userId }` or the webhook has no way to know the
-   * charge was a tokenization and the card is silently never saved.
-   */
-  metadata?: Record<string, unknown>;
 }
 
-const OTP_STEPS = ["otp", "pin", "phone", "birthday"] as const;
+type Step = "opening" | "paying" | "checking" | "error";
 
+const CHECK_EVERY_MS = 3000;
+const MAX_CHECKS = 20;
+
+/**
+ * Saves a card on Paystack's own page, so the card number never touches the app
+ * or our servers. The ₦50 it costs comes back as credit.
+ */
 export default function PaystackPaymentModal({
-  amount,
-  email,
   visible,
   onClose,
   onSuccess,
-  metadata,
 }: PaystackPaymentModalProps) {
   const insets = useSafeAreaInsets();
-  const [step, setStep] = useState<PaymentStep>("card_input");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [txReference, setTxReference] = useState("");
-  const [chargeData, setChargeData] = useState<ChargeResponse | null>(null);
-  const [threeDSUrl, setThreeDSUrl] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [step, setStep] = useState<Step>("opening");
+  const [save, setSave] = useState<CardSave | null>(null);
+  const [error, setError] = useState("");
+  // Changes on every start and close, so a late answer is ignored.
+  const attempt = useRef(0);
+
+  const fail = (message: string) => {
+    setError(message);
+    setStep("error");
+  };
+
+  const start = useCallback(async () => {
+    const mine = ++attempt.current;
+    setSave(null);
+    setStep("opening");
+    try {
+      const started = await startCardSave();
+      if (mine !== attempt.current) return;
+      setSave(started);
+      setStep("paying");
+    } catch (err) {
+      if (mine === attempt.current) {
+        fail(callableMessage(err, "Couldn't open the payment page. Please try again."));
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    if (visible) resetState();
+    if (visible) void start();
     return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current);
+      attempt.current++;
     };
-  }, [visible]);
+  }, [visible, start]);
 
-  function resetState() {
-    setStep("card_input");
-    setLoading(false);
-    setError(null);
-    setTxReference("");
-    setChargeData(null);
-    setThreeDSUrl(null);
-    setChecking(false);
-    if (pollingRef.current) clearInterval(pollingRef.current);
-  }
-
-  // ─── Charge ────────────────────────────────────────────────────────────────
-
-  async function initiateCharge(card: CardData) {
-    setLoading(true);
-    setError(null);
-    const reference = generatePaystackReference();
-
-    try {
-      const res = await fetch("/api/paystack-charge", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, amount, reference, card, metadata }),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.status) {
-        throw new Error(data.error || "Payment failed. Please try again.");
+  const check = async (reference: string) => {
+    const mine = ++attempt.current;
+    setStep("checking");
+    for (let i = 0; i < MAX_CHECKS; i++) {
+      const status = await fetch(`/api/paystack-verify?reference=${reference}`)
+        .then((res) => res.json())
+        .then((body) => body?.data?.status)
+        .catch(() => null);
+      if (mine !== attempt.current) return;
+      if (status === "success") return onSuccess(reference);
+      if (status === "failed" || status === "reversed") {
+        return fail("Your bank declined the card. Nothing was charged.");
       }
-
-      setTxReference(data.data.reference);
-      setChargeData(data.data);
-      handleChargeResponse(data.data);
-    } catch (err: any) {
-      setError(err.message || "Payment failed. Please try again.");
-    } finally {
-      setLoading(false);
+      await new Promise((resolve) => setTimeout(resolve, CHECK_EVERY_MS));
+      if (mine !== attempt.current) return;
     }
-  }
+    fail("We couldn't confirm it yet. If you were charged, your card will show up here shortly.");
+  };
 
-  function handleChargeResponse(data: ChargeResponse) {
-    if (data.status === "success") {
-      verifyAndFinish(data.reference);
-      return;
+  /** Returns false when the page is one of our own signals, not a real page. */
+  const mayOpen = (url: string): boolean => {
+    if (!save || step !== "paying") return true;
+    if (url.startsWith(save.doneUrl)) {
+      void check(save.reference);
+      return false;
     }
-    switch (data.next_action) {
-      case "otp": setStep("otp"); break;
-      case "pin": setStep("pin"); break;
-      case "phone": setStep("phone"); break;
-      case "birthday": setStep("birthday"); break;
-      case "3ds":
-        if (data.url) { setThreeDSUrl(data.url); setStep("3ds"); }
-        break;
-      case "pending":
-        setStep("pending");
-        startPolling(data.reference);
-        break;
-      default:
-        if (data.status === "pending") {
-          setStep("pending");
-          startPolling(data.reference);
-        }
+    if (url.startsWith(save.cancelUrl)) {
+      onClose();
+      return false;
     }
-  }
-
-  // ─── Submit OTP / PIN ───────────────────────────────────────────────────────
-
-  async function submitOtp(
-    stepType: "otp" | "pin" | "phone" | "birthday",
-    value: string
-  ) {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/paystack-submit-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reference: txReference, [stepType]: value }),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.status) {
-        throw new Error(data.error || "Submission failed.");
-      }
-
-      setChargeData(data.data);
-      handleChargeResponse(data.data);
-    } catch (err: any) {
-      setError(err.message || "Submission failed.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // ─── Verify ────────────────────────────────────────────────────────────────
-
-  const verifyAndFinish = useCallback(
-    async (ref: string) => {
-      if (checking) return;
-      setChecking(true);
-      if (pollingRef.current) clearInterval(pollingRef.current);
-
-      try {
-        const res = await fetch(`/api/paystack-verify?reference=${ref}`);
-        const data = await res.json();
-
-        if (data.status && data.data?.status === "success") {
-          onSuccess(ref);
-        } else if (data.data?.status === "failed") {
-          setError("Payment failed. Please try again.");
-          setStep("card_input");
-        }
-      } catch {
-        // silent — keep polling or let user retry
-      } finally {
-        setChecking(false);
-      }
-    },
-    [checking, onSuccess]
-  );
-
-  function startPolling(ref: string) {
-    if (pollingRef.current) clearInterval(pollingRef.current);
-    pollingRef.current = setInterval(() => verifyAndFinish(ref), 5000);
-  }
-
-  // ─── 3DS WebView ───────────────────────────────────────────────────────────
-
-  function handle3DSNavigation(navState: { url: string }) {
-    const { url } = navState;
-    if (
-      url.includes("standard.paystack.co/close") ||
-      url.includes("paystack.com/close")
-    ) {
-      setThreeDSUrl(null);
-      verifyAndFinish(txReference);
-    }
-  }
-
-  // ─── Title ─────────────────────────────────────────────────────────────────
-
-  function getTitle() {
-    switch (step) {
-      case "card_input": return "Card Payment";
-      case "otp": return "Verify OTP";
-      case "pin": return "Enter PIN";
-      case "phone": return "Enter Phone";
-      case "birthday": return "Verify Identity";
-      case "3ds": return "Authorise Payment";
-      case "pending": return "Processing...";
-    }
-  }
-
-  const canGoBack = step === "card_input" ? false : !OTP_STEPS.includes(step as any) || step === "otp";
-
-  const nairaAmount = (amount / 100).toLocaleString("en-NG", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-
-  // ─── Content ───────────────────────────────────────────────────────────────
-
-  function renderContent() {
-    if (step === "3ds" && threeDSUrl) {
-      return (
-        <View style={{ flex: 1, minHeight: 400 }}>
-          <WebView
-            source={{ uri: threeDSUrl }}
-            style={{ flex: 1 }}
-            onNavigationStateChange={handle3DSNavigation}
-            javaScriptEnabled
-            domStorageEnabled
-          />
-        </View>
-      );
-    }
-
-    if (step === "pending") {
-      return (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }}>
-          <MaterialCommunityIcons
-            name="clock-outline"
-            size={48}
-            color={COLORS.primary}
-            style={{ marginBottom: 16 }}
-          />
-          <Text style={{ fontSize: 16, fontFamily: "PolySans-Bulky", color: "#111827", marginBottom: 8 }}>
-            Processing Payment
-          </Text>
-          <Text style={{ fontSize: 13, fontFamily: "PolySans-Neutral", color: "#6B7280", textAlign: "center" }}>
-            Please wait while we confirm your payment...
-          </Text>
-        </View>
-      );
-    }
-
-    if (OTP_STEPS.includes(step as any)) {
-      return (
-        <OTPInput
-          type={step as "otp" | "pin" | "phone" | "birthday"}
-          displayText={chargeData?.display_text ?? undefined}
-          onSubmit={(value) => submitOtp(step as any, value)}
-          loading={loading}
-          error={error}
-        />
-      );
-    }
-
-    return (
-      <CardPaymentForm
-        amount={amount}
-        onSubmit={initiateCharge}
-        loading={loading}
-        error={error}
-      />
-    );
-  }
+    return true;
+  };
 
   return (
     <Modal
@@ -304,96 +106,66 @@ export default function PaystackPaymentModal({
           flex: 1,
           backgroundColor: "#FFFFFF",
           paddingTop: insets.top > 0 ? insets.top : 16,
+          paddingBottom: insets.bottom,
         }}
       >
-        <KeyboardAvoidingView style={{ flex: 1 }}>
-          {/* Header */}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              paddingHorizontal: 20,
-              paddingVertical: 12,
-              borderBottomWidth: 1,
-              borderBottomColor: "#F3F4F6",
-            }}
+        <View className="flex-row items-center px-5 py-3 border-b border-gray-100">
+          <Pressable
+            onPress={onClose}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
           >
-            {step !== "card_input" && step !== "pending" ? (
-              <Pressable
-                onPress={() => { setStep("card_input"); setError(null); }}
-                style={{ padding: 4 }}
-              >
-                <MaterialCommunityIcons
-                  name="arrow-left"
-                  size={24}
-                  color="#111827"
-                />
-              </Pressable>
-            ) : (
-              <Pressable onPress={onClose} style={{ padding: 4 }}>
-                <MaterialCommunityIcons
-                  name="close"
-                  size={24}
-                  color="#111827"
-                />
-              </Pressable>
-            )}
-            <Text
-              style={{
-                fontSize: 17,
-                fontFamily: "PolySans-Bulky",
-                color: "#111827",
-              }}
-            >
-              {getTitle()}
-            </Text>
-            <View style={{ width: 32 }} />
-          </View>
+            <MaterialCommunityIcons name="close" size={24} color="#111827" />
+          </Pressable>
+          <Text className="flex-1 text-center font-sans-bold text-[17px] text-gray-900">
+            Add a card
+          </Text>
+          <View style={{ width: 24 }} />
+        </View>
+        <Text className="font-sans text-xs text-gray-500 text-center px-6 py-3">
+          Paystack charges ₦50 to check the card. We give it back as credit.
+        </Text>
 
-          {/* Amount summary card */}
-          {step !== "3ds" && (
-            <View
-              style={{
-                marginHorizontal: 20,
-                marginTop: 16,
-                backgroundColor: "#1A1A1A",
-                borderRadius: 16,
-                padding: 16,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontFamily: "PolySans-Neutral",
-                  color: "rgba(255,255,255,0.6)",
-                  marginBottom: 4,
-                }}
-              >
-                Amount to Pay
-              </Text>
-              <Text
-                style={{
-                  fontSize: 26,
-                  fontFamily: "PolySans-Bulky",
-                  color: "#FFFFFF",
-                }}
-              >
-                ₦{nairaAmount}
-              </Text>
-            </View>
-          )}
-
-          {/* Content */}
-          <ScrollView
+        {step === "paying" && save ? (
+          <WebView
+            source={{ uri: save.url }}
             style={{ flex: 1 }}
-            contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {renderContent()}
-          </ScrollView>
-        </KeyboardAvoidingView>
+            onShouldStartLoadWithRequest={({ url }) => mayOpen(url)}
+            // Android doesn't ask before following a redirect.
+            onNavigationStateChange={({ url }) => void mayOpen(url)}
+            onError={() => fail("Couldn't load the payment page. Check your internet.")}
+            startInLoadingState
+            javaScriptEnabled
+            domStorageEnabled
+          />
+        ) : (
+          <View className="flex-1 items-center justify-center px-8">
+            {step === "error" ? (
+              <>
+                <Text className="font-sans text-base text-gray-700 text-center leading-6">
+                  {error}
+                </Text>
+                <Pressable
+                  onPress={start}
+                  accessibilityRole="button"
+                  className="mt-6 bg-primary rounded-full px-10 py-4 active:opacity-80"
+                >
+                  <Text className="font-sans-bold text-base text-white">Try again</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <ActivityIndicator color={COLORS.primary} size="large" />
+                <Text className="font-sans text-sm text-gray-500 mt-4 text-center">
+                  {step === "checking"
+                    ? "Confirming with your bank..."
+                    : "Opening Paystack..."}
+                </Text>
+              </>
+            )}
+          </View>
+        )}
       </View>
     </Modal>
   );

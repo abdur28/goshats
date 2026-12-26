@@ -1,5 +1,6 @@
 import { COLORS, FONTS, FONT_SIZES, SPACING } from "@/constants/theme";
 import { useAuthStore } from "@/store/auth-store";
+import { useBookingStore } from "@/store/booking-store";
 import { signOutUser } from "@goshats/firebase";
 import { Avatar, SettingItem } from "@goshats/ui";
 import { router } from "expo-router";
@@ -39,6 +40,7 @@ export default function ProfileScreen() {
           try {
             await signOutUser();
             clearAuth();
+            useBookingStore.getState().resetBooking();
             router.replace("/(auth)/welcome");
           } finally {
             setSigningOut(false);
@@ -154,7 +156,7 @@ export default function ProfileScreen() {
             <SettingItem
               icon={MoneyRecive}
               title="Manage Payments"
-              subtitle="Cards and wallet balance"
+              subtitle="Your saved cards"
               onPress={() => router.push("/settings/payments" as any)}
             />
             <SettingItem

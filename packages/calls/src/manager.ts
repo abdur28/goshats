@@ -8,7 +8,7 @@ import {
   joinCall,
   listenToCallStatus,
   registerCallDevice,
-  setBeforeSignOut,
+  addBeforeSignOut,
   startCall,
   type CallConnection,
 } from "@goshats/firebase";
@@ -357,7 +357,7 @@ export function startListeningForCalls(): () => void {
 
   Telecom.registerVoIPPush();
   saveToken();
-  setBeforeSignOut(async () => {
+  const forgetSignOutTask = addBeforeSignOut(async () => {
     hangUp();
     const token = registered;
     registered = null;
@@ -367,6 +367,6 @@ export function startListeningForCalls(): () => void {
   return () => {
     subscriptions.forEach((subscription) => subscription.remove());
     stopWatching();
-    setBeforeSignOut(null);
+    forgetSignOutTask();
   };
 }

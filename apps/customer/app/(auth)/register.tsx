@@ -1,7 +1,9 @@
-import { requestOTP, verifyOTP } from "@/lib/otp";
+import { requestOTP, verifyOTP, type OtpFailureReason } from "@/lib/otp";
 import { Ionicons } from "@expo/vector-icons";
-import { applyReferralCode, createUser, registerWithEmail } from "@goshats/firebase";
-import { countryFromPhone, registerSchema } from "@goshats/types";
+import { loadOrCreateProfile } from "@/lib/user-profile";
+import { useAuthStore } from "@/store/auth-store";
+import { applyReferralCode, registerOrResume, signOutUser } from "@goshats/firebase";
+import { registerSchema } from "@goshats/types";
 import { Button, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Image } from "expo-image";
@@ -35,20 +37,6 @@ const registerFormSchema = registerSchema
 
 type RegisterFormInput = z.infer<typeof registerFormSchema>;
 
-function generateReferralCode(surname: string): string {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  const prefix = surname
-    .replace(/[^a-zA-Z]/g, "")
-    .substring(0, 4)
-    .toUpperCase()
-    .padEnd(4, "X");
-  const suffix = Array.from(
-    { length: 4 },
-    () => chars[Math.floor(Math.random() * chars.length)],
-  ).join("");
-  return prefix + suffix;
-}
-
 function getFirebaseErrorMessage(code: string): string {
   switch (code) {
     case "auth/email-already-in-use":
@@ -57,8 +45,40 @@ function getFirebaseErrorMessage(code: string): string {
       return "Invalid email address.";
     case "auth/weak-password":
       return "Password is too weak.";
+    case "auth/network-request-failed":
+      return "No connection. Check your internet and try again.";
+    case "wrong_role":
+      return "This email belongs to a rider account. Please use another one.";
+    case "account_suspended":
+      return "This account has been suspended. Please contact support.";
     default:
       return "Something went wrong. Please try again.";
+  }
+}
+
+function getCodeErrorMessage(reason?: OtpFailureReason): string {
+  switch (reason) {
+    case "expired":
+    case "not_found":
+    case "already_used":
+      return "This code no longer works. Tap resend to get a new one.";
+    case "too_many_attempts":
+      return "Too many wrong tries. Tap resend to get a new code.";
+    case "server_error":
+      return "We couldn't check the code. Check your internet and try again.";
+    default:
+      return "Wrong code. Please check the email and try again.";
+  }
+}
+
+function getSendErrorMessage(reason: string): string {
+  switch (reason) {
+    case "email_in_use":
+      return "An account with this email already exists. Sign in instead.";
+    case "too_many_requests":
+      return "Too many codes requested. Please wait a minute and try again.";
+    default:
+      return "We couldn't send the code. Check your internet and try again.";
   }
 }
 
@@ -94,6 +114,7 @@ export default function RegisterScreen() {
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [otpLoading, setOtpLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const verifiedEmail = useRef<string | null>(null);
   const otpRefs = [
     useRef<TextInput>(null),
     useRef<TextInput>(null),
@@ -129,8 +150,8 @@ export default function RegisterScreen() {
       setOtpDigits(["", "", "", "", "", ""]);
       setResendCooldown(60);
       setStep("otp");
-    } catch {
-      setFirebaseError("Failed to send verification code. Please try again.");
+    } catch (err: any) {
+      setFirebaseError(getSendErrorMessage(err?.message));
     } finally {
       setLoading(false);
     }
@@ -160,8 +181,8 @@ export default function RegisterScreen() {
       setOtpDigits(["", "", "", "", "", ""]);
       setResendCooldown(60);
       otpRefs[0].current?.focus();
-    } catch {
-      setFirebaseError("Failed to resend code. Please try again.");
+    } catch (err: any) {
+      setFirebaseError(getSendErrorMessage(err?.message));
     }
   };
 
@@ -172,47 +193,39 @@ export default function RegisterScreen() {
       setFirebaseError("Please enter all 6 digits.");
       return;
     }
+    const store = useAuthStore.getState();
+    let signedIn = false;
     setOtpLoading(true);
     setFirebaseError("");
     try {
-      const { valid, reason } = await verifyOTP(pendingData.email, code);
-      if (!valid) {
-        setFirebaseError(
-          reason === "expired"
-            ? "Code expired. Tap resend to get a new one."
-            : "Invalid verification code.",
-        );
-        return;
+      // A code works once, so don't spend it again when a later step failed.
+      if (verifiedEmail.current !== pendingData.email) {
+        const { valid, reason } = await verifyOTP(pendingData.email, code);
+        if (!valid) {
+          setFirebaseError(getCodeErrorMessage(reason));
+          return;
+        }
+        verifiedEmail.current = pendingData.email;
       }
-      const firebaseUser = await registerWithEmail(
+
+      store.setSigningUp(true);
+      const { user, isNew } = await registerOrResume(
         pendingData.email,
         pendingData.password,
       );
-      await createUser(firebaseUser.uid, {
-        surname: pendingData.surname,
-        otherName: pendingData.otherName,
-        email: pendingData.email,
-        phone: pendingData.phone,
-        // pendingData.phone is already E.164 — the schema normalized it — so
-        // the country follows from the number instead of being assumed NG.
-        countryCode: countryFromPhone(pendingData.phone),
-        profilePhotoUrl: null,
-        referralCode: generateReferralCode(pendingData.surname),
-        referralCredits: 0,
-        isPhoneVerified: false,
-        isEmailVerified: true,
-        status: "active",
-        fcmTokens: [],
-        notifyPush: true,
-        notifyEmail: true,
-        notifySms: true,
-        notifyNewsletter: true,
-      });
-      await saveReferralCode(pendingData.referralCode);
-      router.replace("/(tabs)/" as any);
+      signedIn = true;
+      // Already E.164 — the schema normalized it.
+      const profile = await loadOrCreateProfile(user, pendingData);
+      if (isNew) await saveReferralCode(pendingData.referralCode);
+      store.setUser(user);
+      store.setUserProfile(profile);
+      router.replace("/(root)/" as any);
     } catch (err: any) {
-      setFirebaseError(getFirebaseErrorMessage(err?.code ?? ""));
+      // They can press the button again: it carries on where it stopped.
+      if (signedIn) await signOutUser().catch(() => {});
+      setFirebaseError(getFirebaseErrorMessage(err?.code || err?.message));
     } finally {
+      store.setSigningUp(false);
       setOtpLoading(false);
     }
   };
@@ -411,7 +424,7 @@ export default function RegisterScreen() {
               />
 
               {firebaseError ? (
-                <View className="bg-red-50 border border-red-100 rounded-full px-5 py-3.5 mb-4 flex-row items-center gap-2">
+                <View className="bg-red-50 border border-red-100 rounded-2xl px-5 py-3.5 mb-4 flex-row items-center gap-2">
                   <Ionicons
                     name="alert-circle-outline"
                     size={16}
@@ -435,7 +448,7 @@ export default function RegisterScreen() {
                 By creating an account you agree to our{" "}
                 <Text
                   onPress={() =>
-                    Linking.openURL("https://goshats.vercel.app/terms")
+                    Linking.openURL("https://www.goshats.com/terms")
                   }
                   className="font-sans-medium text-gray-700 underline"
                 >
@@ -444,7 +457,7 @@ export default function RegisterScreen() {
                 and{" "}
                 <Text
                   onPress={() =>
-                    Linking.openURL("https://goshats.vercel.app/privacy")
+                    Linking.openURL("https://www.goshats.com/privacy")
                   }
                   className="font-sans-medium text-gray-700 underline"
                 >
@@ -499,7 +512,7 @@ export default function RegisterScreen() {
             </View>
 
             {firebaseError ? (
-              <View className="bg-red-50 border border-red-100 rounded-full px-5 py-3.5 mb-4 flex-row items-center gap-2">
+              <View className="bg-red-50 border border-red-100 rounded-2xl px-5 py-3.5 mb-4 flex-row items-center gap-2">
                 <Ionicons
                   name="alert-circle-outline"
                   size={16}

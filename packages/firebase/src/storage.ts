@@ -80,11 +80,12 @@ export async function uploadRiderDocument(
 
 export async function uploadDisputePhoto(
   orderId: string,
+  uid: string,
   uri: string,
   onProgress?: (progress: number) => void
 ): Promise<string> {
   const blob = await uriToBlob(uri);
-  const path = `dispute-photos/${orderId}/${Date.now()}.jpg`;
+  const path = `dispute-photos/${orderId}/${uid}/${Date.now()}.jpg`;
   const storageRef = ref(storage, path);
 
   return new Promise((resolve, reject) => {

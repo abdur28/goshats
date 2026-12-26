@@ -1,5 +1,10 @@
 import { useAuthStore } from "@/store/auth-store";
-import { sendPasswordReset, updateUserPassword } from "@goshats/firebase";
+import {
+  getCurrentUser,
+  hasPassword,
+  sendPasswordReset,
+  updateUserPassword,
+} from "@goshats/firebase";
 import { Header, Input, KeyboardAvoidingView } from "@goshats/ui";
 import { router } from "expo-router";
 import { Lock1, Sms } from "iconsax-react-native";
@@ -89,6 +94,14 @@ export default function SecurityScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* ── Change Password ── */}
+          {!hasPassword(getCurrentUser()) ? (
+            <Text className="font-sans text-sm text-gray-500 leading-5 mt-8 mb-8">
+              You sign in with Google or Apple, so there is no GoShats password
+              to change. To also sign in with your email, send yourself a link
+              below and choose a password.
+            </Text>
+          ) : (
+            <>
           <Text className="font-sans-medium text-xs text-gray-400 uppercase tracking-widest mt-8 mb-3">
             Change Password
           </Text>
@@ -132,6 +145,9 @@ export default function SecurityScreen() {
               <Text className="font-sans-bold text-base text-white">Update Password</Text>
             )}
           </Pressable>
+
+            </>
+          )}
 
           {/* ── Forgot / Reset ── */}
           <Text className="font-sans-medium text-xs text-gray-400 uppercase tracking-widest mb-2">

@@ -50,7 +50,7 @@ export default function PackageScreen() {
   );
   const [declaredValue, setDeclaredValue] = useState(() => {
     const v = useBookingStore.getState().declaredValueKobo;
-    return v ? String(v / 100) : "";
+    return v ? String(Math.round(v / 100)) : "";
   });
 
   const canProceed = selectedType !== null;
@@ -62,7 +62,7 @@ export default function PackageScreen() {
       description.trim(),
       isHighValue,
       isHighValue && declaredValue
-        ? Math.round(parseFloat(declaredValue) * 100)
+        ? Number(declaredValue) * 100
         : null,
     );
     router.push("/(booking)/riders" as any);
@@ -206,7 +206,7 @@ export default function PackageScreen() {
                   placeholder="Declared value"
                   placeholderTextColor="#9CA3AF"
                   value={declaredValue}
-                  onChangeText={setDeclaredValue}
+                  onChangeText={(t) => setDeclaredValue(t.replace(/[^0-9]/g, ""))}
                   keyboardType="numeric"
                 />
               </View>

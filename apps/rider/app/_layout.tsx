@@ -131,6 +131,8 @@ export default function RootLayout() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChange(async (firebaseUser) => {
+      // The register screen lets them in once the application is saved.
+      if (useAuthStore.getState().signingUp) return;
       if (firebaseUser) {
         try {
           const profile = await getRider(firebaseUser.uid);
@@ -146,7 +148,13 @@ export default function RootLayout() {
               store.setAuthInitialized(true);
               return;
             }
-            // No profile at all — new user mid-registration, allow through
+            // The sign-up stopped halfway. Registering again finishes it.
+            await signOutUser();
+            store.clearAuth();
+            store.setError("signup_unfinished");
+            store.setLoading(false);
+            store.setAuthInitialized(true);
+            return;
           }
           store.setUser(firebaseUser);
           store.setRiderProfile(profile);
@@ -213,6 +221,12 @@ export default function RootLayout() {
             <AppGate
               maintenanceMode={appSettings?.maintenanceMode}
               maintenanceMessage={appSettings?.maintenanceMessage}
+              minimumVersion={appSettings?.minimumRiderAppVersion}
+              version={Constants.expoConfig?.version}
+              storeLinks={{
+                ios: "https://apps.apple.com/ng/app/goshats-rider/id6761738668",
+                android: "https://play.google.com/store/apps/details?id=com.goshats.rider",
+              }}
             >
               <Slot />
             </AppGate>

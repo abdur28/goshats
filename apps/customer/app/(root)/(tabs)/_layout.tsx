@@ -2,15 +2,14 @@ import { COLORS } from "@/constants/theme";
 import { TAB_BAR_HEIGHT, tabBarBottom } from "@goshats/ui";
 import { Tabs } from "expo-router";
 import { Home, Profile, Receipt21, Routing2 } from "iconsax-react-native";
-import { useEffect } from "react";
-import { BackHandler, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const TAB_CONFIG = [
-  { name: "index", Icon: Home },
-  { name: "orders", Icon: Receipt21 },
-  { name: "activity", Icon: Routing2 },
-  { name: "profile", Icon: Profile },
+  { name: "index", label: "Home", Icon: Home },
+  { name: "orders", label: "Orders", Icon: Receipt21 },
+  { name: "activity", label: "Activity", Icon: Routing2 },
+  { name: "profile", label: "Profile", Icon: Profile },
 ] as const;
 
 const CIRCLE = 70;
@@ -21,13 +20,6 @@ const TRACK_HPAD = CIRCLE * 0.15;
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-
-  useEffect(() => {
-    const handler = BackHandler.addEventListener("hardwareBackPress", () => {
-      return true;
-    });
-    return () => handler.remove();
-  }, []);
 
   return (
     <Tabs
@@ -90,6 +82,9 @@ export default function TabsLayout() {
                     <Pressable
                       key={route.key}
                       onPress={onPress}
+                      accessibilityRole="tab"
+                      accessibilityLabel={configItem.label}
+                      accessibilityState={{ selected: isFocused }}
                       style={{
                         width: BG_CIRCLE,
                         height: BG_CIRCLE,

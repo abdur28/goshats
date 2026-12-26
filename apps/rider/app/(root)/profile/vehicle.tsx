@@ -1,6 +1,6 @@
 import { useAuthStore } from "@/store/auth-store";
 import { updateRider } from "@goshats/firebase/src/firestore/riders";
-import { getRiderDocuments } from "@goshats/firebase/src/firestore/rider-documents";
+import { listenToRiderDocuments } from "@goshats/firebase/src/firestore/rider-documents";
 import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -128,24 +128,32 @@ export default function VehicleSettingsScreen() {
   useEffect(() => {
     if (!user?.uid) return;
     setLoading(true);
-    getRiderDocuments(user.uid)
-      .then(setDocs)
-      .finally(() => setLoading(false));
+    return listenToRiderDocuments(user.uid, (documents) => {
+      setDocs(documents);
+      setLoading(false);
+    });
   }, [user?.uid]);
 
   // ─── Verification Logic ──────────────────────────────────────────────────────
   const getVerificationStatus = () => {
     const essential = ["vehicle_reg", "insurance", "roadworthiness"];
-    const uploaded = docs.filter(d => essential.includes(d.type));
-    
+    // One answer per kind of document: a replaced one no longer counts.
+    const uploaded = essential.flatMap((type) => {
+      const statuses = docs.filter((d) => d.type === type).map((d) => d.status);
+      const best = (["approved", "pending", "rejected"] as const).find((s) =>
+        statuses.includes(s),
+      );
+      return best ? [best] : [];
+    });
+
     if (uploaded.length === 0) return { status: "missing", label: "Documents Missing", color: "#EF4444", bg: "#FEE2E2", icon: "warning" as any };
-    
-    if (uploaded.some(d => d.status === "rejected")) return { status: "rejected", label: "Verification Failed", color: "#EF4444", bg: "#FEE2E2", icon: "close-circle" as any };
-    
-    if (uploaded.some(d => d.status === "pending")) return { status: "pending", label: "Under Review", color: "#D97706", bg: "#FEF3C7", icon: "time" as any };
-    
-    if (uploaded.length >= essential.length) return { status: "approved", label: "Fully Verified", color: "#10B981", bg: "#DCFCE7", icon: "shield-checkmark" as any };
-    
+
+    if (uploaded.includes("rejected")) return { status: "rejected", label: "Document Rejected", color: "#EF4444", bg: "#FEE2E2", icon: "close-circle" as any };
+
+    if (uploaded.includes("pending")) return { status: "pending", label: "Under Review", color: "#D97706", bg: "#FEF3C7", icon: "time" as any };
+
+    if (uploaded.length === essential.length) return { status: "approved", label: "Fully Verified", color: "#10B981", bg: "#DCFCE7", icon: "shield-checkmark" as any };
+
     return { status: "partial", label: "Incomplete", color: "#6B7280", bg: "#F3F4F6", icon: "document-text" as any };
   };
 
@@ -161,7 +169,7 @@ export default function VehicleSettingsScreen() {
     const year = parseInt(form.vehicleYear, 10);
     const currentYear = new Date().getFullYear();
     if (!form.vehicleYear.trim() || isNaN(year) || year < 1980 || year > currentYear + 1) {
-      e.vehicleYear = "Valid fabrication year required";
+      e.vehicleYear = "Enter a valid year";
     }
     
     setErrors(e);
@@ -174,7 +182,7 @@ export default function VehicleSettingsScreen() {
     try {
       const updates = {
         vehicleType: form.vehicleType as VehicleType,
-        vehiclePlate: form.vehiclePlate.trim(),
+        vehiclePlate: form.vehiclePlate.trim().toUpperCase(),
         vehicleModel: form.vehicleModel.trim(),
         vehicleColor: form.vehicleColor.trim(),
         vehicleYear: parseInt(form.vehicleYear, 10),
@@ -345,7 +353,11 @@ export default function VehicleSettingsScreen() {
                     ? "Rider documents verified by admin" 
                     : vStatus.status === "missing" 
                     ? "Upload vehicle registration & insurance"
-                    : "Admin is currently reviewing documents"}
+                    : vStatus.status === "rejected"
+                    ? "Open to see which one and upload it again"
+                    : vStatus.status === "partial"
+                    ? "Some vehicle documents are still missing"
+                    : "We are checking your documents"}
                 </Text>
               </View>
               <View className="bg-white/40 rounded-full px-3 py-1">

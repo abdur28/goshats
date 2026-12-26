@@ -6,14 +6,14 @@ import { useOrderStore } from "@/store/order-store";
 import { getActivePromos } from "@goshats/firebase";
 import type { PromoCode } from "@goshats/types";
 import { Skeleton } from "@goshats/ui";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { Timestamp } from "firebase/firestore";
 import {
   ArrowRight,
   DocumentText,
   ReceiptDiscount,
 } from "iconsax-react-native";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -42,6 +42,9 @@ function formatOrderDate(ts: Timestamp | any): string {
     minute: "2-digit",
   });
   if (isToday) return `Today, ${time}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`;
   return date.toLocaleDateString("en-NG", {
     day: "numeric",
     month: "short",
@@ -79,8 +82,14 @@ export default function ActivityScreen() {
   const [promos, setPromos] = useState<PromoCode[]>([]);
   const [promosLoading, setPromosLoading] = useState(true);
 
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
+
   useEffect(() => {
-    refresh();
     getActivePromos(5)
       .then(setPromos)
       .catch(() => {})

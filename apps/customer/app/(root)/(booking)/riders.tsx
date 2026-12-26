@@ -9,7 +9,7 @@ import { useBookingStore } from "@/store/booking-store";
 import { useLocationStore } from "@/store/location-store";
 import { usePricingStore } from "@/store/pricing-store";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import type { Rider } from "@goshats/types";
+import type { RiderProfile } from "@goshats/types";
 import { router } from "expo-router";
 import { Car } from "iconsax-react-native";
 import React, { useEffect, useMemo, useState } from "react";
@@ -42,6 +42,7 @@ export default function RidersScreen() {
   const [routeDistance, setRouteDistance] = useState<number | null>(null);
   const [routeDuration, setRouteDuration] = useState<number | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(true);
+  const [routeAttempt, setRouteAttempt] = useState(0);
 
   useEffect(() => {
     if (!pickup?.location || !dropoff?.location) {
@@ -60,8 +61,9 @@ export default function RidersScreen() {
           setRouteDuration(result.durationSeconds);
         }
       })
+      .catch(() => {}) // no fare: the screen says so and offers another try
       .finally(() => setLoadingRoute(false));
-  }, [pickup, dropoff, extraStops]);
+  }, [pickup, dropoff, extraStops, routeAttempt]);
 
   const sortedRiders = useMemo(() => {
     const loc = pickup?.location || currentLocation;
@@ -84,7 +86,7 @@ export default function RidersScreen() {
     });
   }, [riders, pickup, currentLocation]);
 
-  const handleSelectRider = (rider: Rider) => {
+  const handleSelectRider = (rider: RiderProfile) => {
     const multiplier = pricingSettings?.tierMultipliers[rider.tier] ?? 1.0;
     setRider(rider.uid, rider.tier, multiplier);
   };
@@ -135,7 +137,7 @@ export default function RidersScreen() {
     router.push("/(booking)/summary" as any);
   };
 
-  const renderRider = ({ item: rider }: { item: Rider }) => {
+  const renderRider = ({ item: rider }: { item: RiderProfile }) => {
     const isSelected = selectedRiderId === rider.uid;
     const isBike =
       rider.vehicleType === "motorcycle" || rider.vehicleType === "bicycle";
@@ -341,10 +343,16 @@ export default function RidersScreen() {
         }}
       >
         {!priceReady && !loadingRoute && (
-          <Text className="font-sans text-sm text-center text-red-500 mb-3">
-            We couldn&apos;t work out the fare for this trip — please try again
-            shortly.
-          </Text>
+          <Pressable
+            onPress={() => setRouteAttempt((n) => n + 1)}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <Text className="font-sans text-sm text-center text-red-500 mb-3">
+              We couldn&apos;t work out the fare for this trip.{" "}
+              <Text className="font-sans-bold text-primary">Try again</Text>
+            </Text>
+          </Pressable>
         )}
         <Pressable
           onPress={handleContinue}

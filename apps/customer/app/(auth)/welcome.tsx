@@ -5,22 +5,18 @@ import {
   GoogleSignInError,
   signOutGoogle,
 } from "@/lib/google-auth";
+import { loadOrCreateProfile } from "@/lib/user-profile";
 import { useAuthStore } from "@/store/auth-store";
 import { Ionicons } from "@expo/vector-icons";
 import {
-  createUser,
-  getRider,
-  getUser,
   reportError,
   signInWithApple,
   signInWithGoogle,
-  signOutUser,
 } from "@goshats/firebase";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import type { User as FirebaseUser } from "firebase/auth";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -46,64 +42,6 @@ const SPRING_CONFIG = {
   damping: 18,
   stiffness: 140,
 };
-
-// ── Helpers ──────────────────────────────────────────────────────
-function generateReferralCode(name: string): string {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  const prefix = name
-    .replace(/[^a-zA-Z]/g, "")
-    .substring(0, 4)
-    .toUpperCase()
-    .padEnd(4, "X");
-  const suffix = Array.from(
-    { length: 4 },
-    () => chars[Math.floor(Math.random() * chars.length)],
-  ).join("");
-  return prefix + suffix;
-}
-
-/**
- * After social sign-in, ensure the user has a Firestore profile.
- * - If they're a rider → sign out and throw "wrong_role"
- * - If brand-new → create a minimal profile from OAuth data
- */
-async function ensureUserProfile(
-  firebaseUser: FirebaseUser,
-  extraData?: { surname?: string; otherName?: string },
-): Promise<void> {
-  const existing = await getUser(firebaseUser.uid);
-  if (existing) return;
-
-  const riderProfile = await getRider(firebaseUser.uid);
-  if (riderProfile) {
-    await signOutUser();
-    throw new Error("wrong_role");
-  }
-
-  const displayName = firebaseUser.displayName ?? "";
-  const parts = displayName.trim().split(/\s+/);
-  const surname = extraData?.surname || parts.pop() || "";
-  const otherName = extraData?.otherName || parts.join(" ") || "";
-
-  await createUser(firebaseUser.uid, {
-    surname,
-    otherName,
-    email: firebaseUser.email ?? "",
-    phone: "",
-    countryCode: "NG",
-    profilePhotoUrl: firebaseUser.photoURL ?? null,
-    referralCode: generateReferralCode(surname || "USER"),
-    referralCredits: 0,
-    isPhoneVerified: false,
-    isEmailVerified: !!firebaseUser.email,
-    status: "active",
-    fcmTokens: [],
-    notifyPush: true,
-    notifyEmail: true,
-    notifySms: true,
-    notifyNewsletter: true,
-  });
-}
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -156,19 +94,15 @@ export default function WelcomeScreen() {
         return;
       }
 
+      useAuthStore.getState().setSigningUp(true);
       const firebaseUser = await signInWithApple(
         credential.identityToken,
         credential.nonce,
       );
-      await ensureUserProfile(firebaseUser, {
+      const profile = await loadOrCreateProfile(firebaseUser, {
         surname: credential.fullName.familyName ?? undefined,
         otherName: credential.fullName.givenName ?? undefined,
       });
-      const profile = await getUser(firebaseUser.uid);
-      if (profile && profile.status !== "active") {
-        await signOutUser();
-        throw new Error("account_suspended");
-      }
       useAuthStore.getState().setUser(firebaseUser);
       useAuthStore.getState().setUserProfile(profile);
       router.replace("/(root)/" as any);
@@ -184,6 +118,7 @@ export default function WelcomeScreen() {
         );
       }
     } finally {
+      useAuthStore.getState().setSigningUp(false);
       setLoading(null);
     }
   };
@@ -202,13 +137,9 @@ export default function WelcomeScreen() {
         return;
       }
 
+      useAuthStore.getState().setSigningUp(true);
       const firebaseUser = await signInWithGoogle(idToken);
-      await ensureUserProfile(firebaseUser);
-      const profile = await getUser(firebaseUser.uid);
-      if (profile && profile.status !== "active") {
-        await signOutUser();
-        throw new Error("account_suspended");
-      }
+      const profile = await loadOrCreateProfile(firebaseUser);
       useAuthStore.getState().setUser(firebaseUser);
       useAuthStore.getState().setUserProfile(profile);
       router.replace("/(root)/" as any);
@@ -242,6 +173,7 @@ export default function WelcomeScreen() {
         );
       }
     } finally {
+      useAuthStore.getState().setSigningUp(false);
       setLoading(null);
     }
   };
@@ -382,7 +314,7 @@ export default function WelcomeScreen() {
           <Text className="text-xs leading-[18px] text-gray-400 font-sans text-center mt-1">
             By signing in you agree to our{" "}
             <Text
-              onPress={() => Linking.openURL("https://goshats.vercel.app/terms")}
+              onPress={() => Linking.openURL("https://www.goshats.com/terms")}
               className="font-sans-medium text-gray-700 underline"
             >
               Terms of Use
@@ -390,7 +322,7 @@ export default function WelcomeScreen() {
             and{" "}
             <Text
               onPress={() =>
-                Linking.openURL("https://goshats.vercel.app/privacy")
+                Linking.openURL("https://www.goshats.com/privacy")
               }
               className="font-sans-medium text-gray-700 underline"
             >

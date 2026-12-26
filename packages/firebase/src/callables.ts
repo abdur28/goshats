@@ -1,5 +1,5 @@
 import { httpsCallable } from "firebase/functions";
-import type { ReferralStatus } from "@goshats/types";
+import type { DisputeReason, ReferralStatus } from "@goshats/types";
 import { functions } from "./config";
 
 export interface WithdrawalResult {
@@ -22,6 +22,14 @@ export async function requestWithdrawal(): Promise<WithdrawalResult> {
   );
   const result = await call();
   return result.data;
+}
+
+/**
+ * Deletes the signed-in account and everything personal in it. Refused, with a
+ * message written for users, while a delivery or money is still in progress.
+ */
+export async function deleteMyAccount(): Promise<void> {
+  await httpsCallable(functions, "deleteMyAccount")();
 }
 
 export interface SavePayoutDetailInput {
@@ -111,4 +119,39 @@ export async function registerCallDevice(input: {
   remove?: boolean;
 }): Promise<void> {
   await httpsCallable(functions, "registerCallDevice")(input);
+}
+
+/** Reports a problem with a delivery. Error messages are written for customers. */
+export async function reportProblem(input: {
+  orderId: string;
+  reason: DisputeReason;
+  description: string;
+  photoUrl: string | null;
+}): Promise<void> {
+  await httpsCallable(functions, "reportProblem")(input);
+}
+
+export interface CardSave {
+  /** Paystack's own page, which takes the card number. */
+  url: string;
+  reference: string;
+  /** Where Paystack sends the customer when done, or when they cancel. */
+  doneUrl: string;
+  cancelUrl: string;
+}
+
+export async function startCardSave(): Promise<CardSave> {
+  return (await httpsCallable<unknown, CardSave>(functions, "startCardSave")()).data;
+}
+
+/**
+ * What to show when one of these fails. Our own messages are sentences; when
+ * the server could not be reached Firebase only gives a code such as "internal".
+ */
+export function callableMessage(
+  error: unknown,
+  fallback = "Check your internet and try again."
+): string {
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message.trim().includes(" ") ? message : fallback;
 }

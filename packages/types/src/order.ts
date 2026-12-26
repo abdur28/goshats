@@ -97,6 +97,14 @@ export interface Order {
   actualPickupAt: Timestamp | null;
   actualDeliveryAt: Timestamp | null;
 
+  /** Added by the server when the rider accepts. */
+  contacts?: {
+    customerName: string;
+    customerPhone: string;
+    customerPhotoUrl: string | null;
+    riderPhone: string;
+  };
+
   // Post-delivery
   hasDispute: boolean;
   customerRatingId: string | null;

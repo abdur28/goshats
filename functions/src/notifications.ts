@@ -4,6 +4,7 @@ import {
   onDocumentCreated,
 } from "firebase-functions/v2/firestore";
 import admin, { firestore } from "./admin";
+import { shareContacts } from "./rider-profile";
 import { hasActiveDelivery, switchOffAfterMissedRequest } from "./rider-presence";
 import { storeNotification, sendToExpo, getPushTokens } from "./utils";
 
@@ -31,6 +32,12 @@ export const onOrderStatusChanged = onDocumentUpdated(
     const riderId = after.riderId as string | undefined;
 
     logger.info(`Order ${orderId} status: ${before.status} → ${newStatus}`);
+
+    if (newStatus === "accepted" && riderId) {
+      await shareContacts(orderId, after).catch((error) =>
+        logger.error("Could not share phone numbers", { orderId, error: String(error) })
+      );
+    }
 
     // Build notification based on new status
     // Riders are paid their share of the fare, so that is what they are told.
@@ -214,7 +221,7 @@ async function sendNewRequestNotification(
     data: { orderId, screen: "active-delivery" },
   });
 
-  const tokens = await getPushTokens("riders", riderId);
+  const tokens = await getPushTokens("riders", riderId, true);
   if (tokens.length > 0) {
     await sendToExpo(tokens, title, body, {
       orderId,
@@ -239,7 +246,6 @@ export const onChatMessage = onDocumentCreated(
     const orderId = event.params.orderId;
     const senderId = message.senderId as string;
     const text = message.text as string;
-    const senderName = (message.senderName as string) || "Someone";
 
     // Get the order to find the other party
     const orderDoc = await firestore.collection("orders").doc(orderId).get();
@@ -264,6 +270,14 @@ export const onChatMessage = onDocumentCreated(
     }
 
     if (!recipientId) return;
+
+    const sender = await firestore
+      .collection(recipientCollection === "riders" ? "users" : "riders")
+      .doc(senderId)
+      .get();
+    const senderName =
+      (sender.data()?.otherName as string)?.trim() ||
+      (recipientCollection === "riders" ? "your customer" : "your rider");
 
     const notifId = `chat_${orderId}_${event.params.messageId}`;
 

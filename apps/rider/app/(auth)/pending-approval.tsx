@@ -1,11 +1,15 @@
 import { COLORS } from "@/constants/theme";
+import { getSessionId } from "@/lib/session-id";
+import { useAppSettingsStore } from "@/store/app-settings-store";
 import { useAuthStore } from "@/store/auth-store";
 import { Ionicons } from "@expo/vector-icons";
-import { signOutUser } from "@goshats/firebase";
+import { listenToRider, signOutUser } from "@goshats/firebase";
+import { updateRider } from "@goshats/firebase/src/firestore/riders";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { Dimensions, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,7 +25,7 @@ const STEPS = [
   {
     icon: "shield-checkmark-outline" as const,
     title: "Under review",
-    desc: "Our team verifies your information.",
+    desc: "Send your documents so our team can check them.",
     done: false,
   },
   {
@@ -34,8 +38,29 @@ const STEPS = [
 
 export default function PendingApprovalScreen() {
   const insets = useSafeAreaInsets();
-  const { riderProfile, clearAuth } = useAuthStore();
+  const { user, riderProfile, setRiderProfile, clearAuth } = useAuthStore();
+  const supportEmail =
+    useAppSettingsStore((s) => s.settings?.supportEmail)?.trim() ||
+    "Goshatlogistics@gmail.com";
   const isSuspended = riderProfile?.status === "suspended";
+
+  // Lets them in the moment they are approved.
+  useEffect(() => {
+    if (!user?.uid) return;
+    const uid = user.uid;
+    return listenToRider(uid, async (rider) => {
+      if (!rider) return;
+      if (rider.status === "approved") {
+        // This phone becomes the one in use, or the next screen would think
+        // the rider had moved to another phone and sign them out.
+        const activeDeviceId = getSessionId();
+        await updateRider(uid, { activeDeviceId }).catch(() => {});
+        setRiderProfile({ ...rider, activeDeviceId });
+        return;
+      }
+      setRiderProfile(rider);
+    });
+  }, [user?.uid, setRiderProfile]);
 
   const handleSignOut = async () => {
     try {
@@ -275,7 +300,7 @@ export default function PendingApprovalScreen() {
             }}
           >
             {isSuspended ? (
-              "Email us at Goshatlogistics@gmail.com"
+              `Email us at ${supportEmail}`
             ) : (
               <>
                 {"We'll notify you at "}
@@ -288,6 +313,29 @@ export default function PendingApprovalScreen() {
             )}
           </Text>
         </View>
+
+        {!isSuspended && (
+          <Pressable
+            onPress={() => router.push("/(auth)/documents" as any)}
+            style={{
+              paddingVertical: 16,
+              borderRadius: 9999,
+              alignItems: "center",
+              backgroundColor: COLORS.primary,
+              marginBottom: 12,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: "PolySans-Median",
+                fontSize: 15,
+                color: "#FFFFFF",
+              }}
+            >
+              Send my documents
+            </Text>
+          </Pressable>
+        )}
 
         {/* Sign out */}
         <Pressable

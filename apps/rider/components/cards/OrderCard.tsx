@@ -31,7 +31,11 @@ export interface Order {
 }
 
 export const formatPrice = (kobo: number) => {
-  return `₦${(kobo / 100).toLocaleString()}`;
+  const naira = kobo / 100;
+  return `₦${naira.toLocaleString("en-NG", {
+    minimumFractionDigits: Number.isInteger(naira) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
 };
 
 export const getStatusConfig = (status: OrderStatus) => {
@@ -115,7 +119,7 @@ export const OrderCard = memo(
             <Text
               className={`text-[9px] font-sans-bold uppercase tracking-widest ${statusConfig.text}`}
             >
-              {item.status.replace("_", " ")}
+              {item.status.replace(/_/g, " ")}
             </Text>
           </View>
 

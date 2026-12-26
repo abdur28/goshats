@@ -9,12 +9,15 @@ interface AuthState {
   isAuthenticated: boolean;
   authInitialized: boolean;
   error: string | null;
+  /** Set while an account is being created: signed in, but not ready to enter. */
+  signingUp: boolean;
 
   setUser: (user: FirebaseUser | null) => void;
   setRiderProfile: (profile: Rider | null) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setAuthInitialized: (initialized: boolean) => void;
+  setSigningUp: (signingUp: boolean) => void;
   clearAuth: () => void;
 }
 
@@ -25,17 +28,19 @@ export const useAuthStore = create<AuthState>((set) => ({
   isAuthenticated: false,
   authInitialized: false,
   error: null,
+  signingUp: false,
 
   setUser: (user) => set({ user, isAuthenticated: !!user }),
   setRiderProfile: (riderProfile) => set({ riderProfile }),
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
   setAuthInitialized: (authInitialized) => set({ authInitialized }),
+  setSigningUp: (signingUp) => set({ signingUp }),
+  // Keeps `error`: it explains to the next screen why they were signed out.
   clearAuth: () =>
     set({
       user: null,
       riderProfile: null,
       isAuthenticated: false,
-      error: null,
     }),
 }));

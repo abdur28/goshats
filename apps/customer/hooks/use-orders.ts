@@ -1,52 +1,49 @@
-import { useState, useCallback } from "react";
+import { useAuthStore } from "@/store/auth-store";
 import { getUserOrders } from "@goshats/firebase";
 import type { Order } from "@goshats/types";
 import type { DocumentSnapshot } from "firebase/firestore";
-import { useAuthStore } from "@/store/auth-store";
+import { useCallback, useRef, useState } from "react";
 
 export function useOrders(pageSize: number = 20) {
-  const user = useAuthStore((s) => s.user);
+  const uid = useAuthStore((s) => s.user?.uid);
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastDoc, setLastDoc] = useState<DocumentSnapshot | null>(null);
   const [hasMore, setHasMore] = useState(true);
+  // Refs, not state: the list asks for the next page while the first is still
+  // loading, and must not be answered with the first page a second time.
+  const loading = useRef(false);
+  const lastDoc = useRef<DocumentSnapshot | null>(null);
 
-  const loadMore = useCallback(
-    async (refresh?: boolean) => {
-      if (!user || isLoading) return;
+  const load = useCallback(
+    async (fromStart: boolean) => {
+      if (!uid || loading.current) return;
+      if (!fromStart && !lastDoc.current) return;
 
+      loading.current = true;
       setIsLoading(true);
       setError(null);
       try {
         const result = await getUserOrders(
-          user.uid,
+          uid,
           pageSize,
-          refresh ? undefined : lastDoc ?? undefined
+          fromStart ? undefined : (lastDoc.current ?? undefined),
         );
-
-        if (refresh) {
-          setOrders(result.orders);
-        } else {
-          setOrders((prev) => [...prev, ...result.orders]);
-        }
-
-        setLastDoc(result.lastDoc);
+        lastDoc.current = result.lastDoc;
+        setOrders((prev) => (fromStart ? result.orders : [...prev, ...result.orders]));
         setHasMore(result.orders.length === pageSize);
       } catch (err: any) {
         setError(err.message || "Failed to load orders");
       } finally {
+        loading.current = false;
         setIsLoading(false);
       }
     },
-    [user, isLoading, lastDoc, pageSize]
+    [uid, pageSize],
   );
 
-  const refresh = useCallback(() => {
-    setLastDoc(null);
-    setHasMore(true);
-    return loadMore(true);
-  }, [loadMore]);
+  const loadMore = useCallback(() => load(false), [load]);
+  const refresh = useCallback(() => load(true), [load]);
 
-  return { orders, isLoading, error, loadMore: () => loadMore(), refresh, hasMore };
+  return { orders, isLoading, error, loadMore, refresh, hasMore };
 }

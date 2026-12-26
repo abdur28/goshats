@@ -33,9 +33,9 @@ export default function SavedAddressChips({
             <View className="w-14 h-14 rounded-full bg-[#006B3F]/10 items-center justify-center ">
               {getAddressIcon(addr.label, "#006B3F", 25)}
             </View>
-            <View className="flex-1 items-center">
+            <View className="ml-2.5 justify-center">
               <Text
-                className="font-sans-semibold text-[12px] pt-1 text-gray-900 max-w-[140px]"
+                className="font-sans-semibold text-[12px] text-gray-900 max-w-[140px]"
                 numberOfLines={1}
               >
                 {addr.label}

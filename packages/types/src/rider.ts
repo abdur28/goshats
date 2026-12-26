@@ -80,6 +80,32 @@ export interface Rider {
 }
 
 /**
+ * riderProfiles/{uid}
+ * What customers can see of a rider, kept up to date by the server. Everything
+ * else on riders/{uid} is private to the rider.
+ */
+export type RiderProfile = Pick<
+  Rider,
+  | "uid"
+  | "surname"
+  | "otherName"
+  | "profilePhotoUrl"
+  | "vehicleType"
+  | "vehiclePlate"
+  | "vehicleModel"
+  | "vehicleColor"
+  | "status"
+  | "tier"
+  | "averageRating"
+  | "totalRatings"
+  | "totalTrips"
+  | "isOnline"
+  | "isAvailable"
+  | "currentLocation"
+  | "geohash"
+>;
+
+/**
  * riders/{uid}/payoutDetails/{id}
  * Bank accounts added by the rider for receiving earnings.
  * accountNumber is AES-256-CBC encrypted by the savePayoutDetail Cloud Function.

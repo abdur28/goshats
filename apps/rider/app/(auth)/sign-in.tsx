@@ -31,6 +31,8 @@ function getFirebaseErrorMessage(code: string): string {
       return "Too many attempts. Please try again later.";
     case "auth/user-disabled":
       return "This account has been disabled.";
+    case "auth/network-request-failed":
+      return "No connection. Check your internet and try again.";
     default:
       return "Something went wrong. Please try again.";
   }
@@ -45,6 +47,10 @@ export default function SignInScreen() {
   const setStoreError = useAuthStore((s) => s.setError);
 
   useEffect(() => () => setStoreError(null), []);
+  // Signed out again straight away: the reason is shown below.
+  useEffect(() => {
+    if (storeError) setLoading(false);
+  }, [storeError]);
 
   const {
     control,
@@ -57,12 +63,12 @@ export default function SignInScreen() {
   const onSubmit = async (data: LoginInput) => {
     setLoading(true);
     setFirebaseError("");
+    setStoreError(null);
     try {
       await signInWithEmail(data.email, data.password);
       // Auth state listener in _layout.tsx handles redirect
     } catch (err: any) {
       setFirebaseError(getFirebaseErrorMessage(err?.code ?? ""));
-    } finally {
       setLoading(false);
     }
   };
@@ -168,11 +174,13 @@ export default function SignInScreen() {
             </Text>
           </Pressable>
 
-          {storeError === "wrong_role" ? (
+          {storeError === "wrong_role" || storeError === "signup_unfinished" ? (
             <View className="bg-amber-50 border border-amber-100 rounded-2xl px-5 py-3.5 mb-4 flex-row items-center gap-2">
               <Ionicons name="information-circle-outline" size={16} color="#D97706" />
               <Text className="text-sm font-sans text-amber-700 flex-1">
-                This account is registered as a customer. Please use the GoShats customer app.
+                {storeError === "wrong_role"
+                  ? "This account is registered as a customer. Please use the GoShats customer app."
+                  : "Your sign-up didn't finish. Register again with the same email and password to complete it."}
               </Text>
             </View>
           ) : null}

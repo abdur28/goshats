@@ -1,6 +1,7 @@
 import { CloseCircle, Location } from "iconsax-react-native";
 import React, { useCallback, useRef, useState } from "react";
 import {
+  Alert,
   Keyboard,
   Pressable,
   ScrollView,
@@ -85,10 +86,16 @@ export default function PlacesAutocomplete({
       setShowResults(false);
       setSuggestions([]);
 
-      const details = await getPlaceDetails(suggestion.placeId);
-      if (details) {
-        onPlaceSelected(details);
+      const details = await getPlaceDetails(suggestion.placeId).catch(() => null);
+      if (!details) {
+        setQuery("");
+        Alert.alert(
+          "Couldn't load that place",
+          "Check your internet and search again.",
+        );
+        return;
       }
+      onPlaceSelected(details);
     },
     [onPlaceSelected]
   );

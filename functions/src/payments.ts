@@ -382,7 +382,7 @@ async function countExtraStops(orderId: string): Promise<number> {
  * be pinned server-side rather than taken from the charge — see the guard in
  * handleChargeSuccess.
  */
-const TOKENIZATION_AMOUNT_KOBO = 5000;
+export const TOKENIZATION_AMOUNT_KOBO = 5000;
 
 /**
  * Paystack serialises every metadata value to a string on the round trip, so a

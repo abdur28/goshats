@@ -5,10 +5,12 @@ import PlacesAutocomplete from "@/components/map/PlacesAutocomplete";
 import { COLORS } from "@/constants/theme";
 import { useSavedAddresses } from "@/hooks/use-saved-addresses";
 import type { PlaceDetails } from "@/lib/maps";
+import { useAuthStore } from "@/store/auth-store";
 import { useBookingStore } from "@/store/booking-store";
 import { useLocationStore } from "@/store/location-store";
+import { updateUser } from "@goshats/firebase";
 import type { SavedAddress } from "@goshats/types";
-import { phoneSchema } from "@goshats/types";
+import { countryFromPhone, phoneSchema } from "@goshats/types";
 import { Header, KeyboardAvoidingView } from "@goshats/ui";
 import { router } from "expo-router";
 import { Add, CloseCircle, Gps } from "iconsax-react-native";
@@ -35,6 +37,8 @@ export default function LocationScreen() {
   const currentLocation = useLocationStore((s) => s.currentLocation);
   const currentAddress = useLocationStore((s) => s.currentAddress);
   const { addresses: savedAddresses } = useSavedAddresses();
+  const { user, userProfile: profile } = useAuthStore();
+  const [ownPhone, setOwnPhone] = useState("");
 
   const [activeField, setActiveField] = useState<
     "pickup" | "dropoff" | "stop" | null
@@ -44,7 +48,9 @@ export default function LocationScreen() {
   const handleSavedAddressSelected = useCallback(
     (addr: SavedAddress) => {
       const stop = {
-        address: `${addr.street}, ${addr.city}`,
+        address: addr.street.includes(addr.city)
+          ? addr.street
+          : `${addr.street}, ${addr.city}`,
         location: {
           latitude: addr.location.latitude,
           longitude: addr.location.longitude,
@@ -140,14 +146,23 @@ export default function LocationScreen() {
   }, [pickup, currentLocation, currentAddress, setPickup]);
 
   const receiverPhone = phoneSchema.safeParse(dropoff?.contactPhone ?? "");
+  const ownPhoneNumber = phoneSchema.safeParse(profile?.phone || ownPhone);
   const canProceed =
+    ownPhoneNumber.success &&
     !!pickup?.address &&
     !!dropoff?.address &&
     !!dropoff.contactName.trim() &&
     receiverPhone.success;
 
   const handleContinue = () => {
-    if (!dropoff || !receiverPhone.success) return;
+    if (!dropoff || !receiverPhone.success || !ownPhoneNumber.success) return;
+    if (user && profile && !profile.phone) {
+      const phone = ownPhoneNumber.data;
+      const changes = { phone, countryCode: countryFromPhone(phone) };
+      useAuthStore.getState().setUserProfile({ ...profile, ...changes });
+      // Not awaited: the order carries the number too.
+      updateUser(user.uid, changes).catch(() => {});
+    }
     setDropoff({
       ...dropoff,
       contactName: dropoff.contactName.trim(),
@@ -317,7 +332,9 @@ export default function LocationScreen() {
             )}
           </View>
 
-          {!activeField && <ReceiverCard />}
+          {!activeField && (
+            <ReceiverCard ownPhone={ownPhone} onOwnPhoneChange={setOwnPhone} />
+          )}
 
           {/* Map preview */}
           {showMap && (

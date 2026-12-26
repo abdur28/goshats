@@ -1,5 +1,5 @@
 import { useAuthStore } from "@/store/auth-store";
-import { savePayoutDetail } from "@goshats/firebase/src/callables";
+import { savePayoutDetail, callableMessage } from "@goshats/firebase/src/callables";
 import {
   getPayoutDetails,
   removePayoutDetail,
@@ -139,7 +139,7 @@ export default function BankDetailsScreen() {
       // The callable's messages are written for riders to read.
       Alert.alert(
         "Error",
-        error?.message || "Failed to save bank details. Please try again."
+        callableMessage(error, "Failed to save bank details. Please try again.")
       );
     } finally {
       setSaving(false);

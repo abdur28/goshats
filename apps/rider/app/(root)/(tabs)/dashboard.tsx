@@ -55,6 +55,8 @@ function getGreeting(): string {
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const { user, riderProfile } = useAuthStore();
+  const riderName =
+    [riderProfile?.otherName, riderProfile?.surname].filter(Boolean).join(" ") || "Rider";
   const { activeOrder, clearDelivery } = useDeliveryStore();
   const { unreadCount } = useNotifications();
   const riderEarning = useRiderEarning();
@@ -341,25 +343,29 @@ export default function DashboardScreen() {
     [dismissRequest],
   );
 
-  /**
-   * Abandon an accepted job whose payment never resolved. Only surfaced while
-   * paymentStatus is "failed" — the rider shouldn't be stuck waiting on a
-   * customer who never picks another card.
-   */
+  /** Before the pickup only: with the package in hand, it has to go somewhere. */
   const handleCancelDelivery = useCallback(() => {
     if (!activeOrder) return;
+    const unpaid = activeOrder.paymentStatus === "failed";
     Alert.alert(
       "Cancel this delivery?",
-      "The customer's payment hasn't gone through. Cancelling releases you from this job.",
+      unpaid
+        ? "The customer's payment hasn't gone through. Cancelling releases you from this job."
+        : "The customer is waiting for you and will have to choose another rider. Only cancel if you really can't go.",
       [
-        { text: "Keep waiting", style: "cancel" },
+        { text: "Keep it", style: "cancel" },
         {
           text: "Cancel delivery",
           style: "destructive",
           onPress: async () => {
             cancelledByMeRef.current = activeOrder.id;
             try {
-              await cancelOrder(activeOrder.id, "Rider cancelled — payment unresolved");
+              await cancelOrder(
+                activeOrder.id,
+                unpaid
+                  ? "Rider cancelled — payment unresolved"
+                  : "The rider could not make it",
+              );
             } catch {
               cancelledByMeRef.current = null;
               Alert.alert(
@@ -530,9 +536,7 @@ export default function DashboardScreen() {
           <View className="flex-row items-center gap-3">
             <Avatar
               uri={riderProfile?.profilePhotoUrl as string | undefined}
-              name={
-                riderProfile?.otherName + " " + riderProfile?.surname || "Rider"
-              }
+              name={riderName}
               size="md"
             />
             <View>
@@ -540,8 +544,7 @@ export default function DashboardScreen() {
                 {getGreeting()}
               </Text>
               <Text className="text-lg font-sans-bold text-gray-900 leading-tight">
-                {riderProfile?.otherName + " " + riderProfile?.surname ||
-                  "Rider"}
+                {riderName}
               </Text>
             </View>
           </View>

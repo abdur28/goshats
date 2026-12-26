@@ -11,12 +11,17 @@ export * from "./firestore";
 export {
   requestWithdrawal,
   savePayoutDetail,
+  deleteMyAccount,
   getMyReferrals,
   applyReferralCode,
   startCall,
   joinCall,
   endCall,
   registerCallDevice,
+  reportProblem,
+  startCardSave,
+  callableMessage,
+  type CardSave,
   type CallConnection,
   type ReferralSummary,
   type SavePayoutDetailInput,
@@ -46,4 +51,5 @@ export {
   removeFcmToken,
   setupNotificationHandler,
   addNotificationResponseListener,
+  setUnreadBadge,
 } from "./messaging";

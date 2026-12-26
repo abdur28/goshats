@@ -1,8 +1,8 @@
 import { useRiderEarning } from "@/hooks/use-rider-earning";
 import { useAuthStore } from "@/store/auth-store";
-import { getRiderOrders } from "@goshats/firebase/src/firestore/orders";
 import type { Order } from "@goshats/types";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { collection, query, where, orderBy, limit, getDocs } from "firebase/firestore";
 import { db } from "@goshats/firebase";
 
@@ -63,15 +63,16 @@ export function useEarnings() {
       let tripCount = 0;
 
       try {
-        const result = await getRiderOrders(user.uid, 50);
-        const filtered = result.orders.filter((order: Order) => {
-          if (order.status !== "delivered") return false;
-          if (!startDate) return true;
-          const orderDate = order.createdAt?.toDate
-            ? order.createdAt.toDate()
-            : new Date(order.createdAt as any);
-          return orderDate >= startDate;
-        });
+        const snap = await getDocs(
+          query(
+            collection(db, "orders"),
+            where("riderId", "==", user.uid),
+            where("status", "==", "delivered"),
+            ...(startDate ? [where("createdAt", ">=", startDate)] : []),
+            orderBy("createdAt", "desc"),
+          ),
+        );
+        const filtered = snap.docs.map((d) => d.data() as Order);
         fareKobo = filtered.reduce((sum: number, o: Order) => sum + riderEarning({ ...o, tipAmountKobo: 0 }), 0);
         tipsKobo = filtered.reduce((sum: number, o: Order) => sum + (o.tipAmountKobo ?? 0), 0);
         tripCount = filtered.length;
@@ -106,9 +107,12 @@ export function useEarnings() {
     }
   }, [user, period, riderEarning]);
 
-  useEffect(() => {
-    fetchEarnings();
-  }, [fetchEarnings]);
+  // Again each time the tab opens: a delivery may just have been completed.
+  useFocusEffect(
+    useCallback(() => {
+      fetchEarnings();
+    }, [fetchEarnings]),
+  );
 
   return { earnings, period, setPeriod, isLoading, refetch: fetchEarnings };
 }

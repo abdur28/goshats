@@ -289,16 +289,19 @@ export function decryptAccountNumber(encryptedData: string): string | null {
 }
 
 /**
- * Helper to get push tokens for a user or rider.
+ * The phones to notify: none when push notifications are switched off in the
+ * app, unless `always` (a waiting customer needs an answer).
  */
 export async function getPushTokens(
   collectionName: "users" | "riders",
-  uid: string
+  uid: string,
+  always = false
 ): Promise<string[]> {
   try {
     const doc = await firestore.collection(collectionName).doc(uid).get();
     if (!doc.exists) return [];
     const data = doc.data();
+    if (data?.notifyPush === false && !always) return [];
     return data?.fcmTokens || [];
   } catch (error) {
     logger.error("Error getting push tokens:", error);

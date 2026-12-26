@@ -1,5 +1,5 @@
 import BottomSheet from "@gorhom/bottom-sheet";
-import type { Rider } from "@goshats/types";
+import type { RiderProfile } from "@goshats/types";
 import { Avatar, TAB_BAR_HEIGHT, tabBarBottom, useSheetKey } from "@goshats/ui";
 import { router } from "expo-router";
 import {
@@ -59,7 +59,8 @@ export default function HomeScreen() {
   const bottomSheetRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
 
-  // The collapsed sheet must show the whole booking card above the tab bar.
+  // The collapsed sheet must show the booking card and the title under it above
+  // the tab bar.
   // A plain 25% left it partly behind the tabs, since they sit at a fixed
   // offset from the bottom.
   const { height: windowHeight, fontScale } = useWindowDimensions();
@@ -69,7 +70,8 @@ export default function HomeScreen() {
       TAB_BAR_HEIGHT +
       40 + // drag handle and the content's top spacing
       Math.max(48, 42 * fontScale) + 34 + // booking card: icon or two text lines, plus padding
-      16, // gap between the card and the tabs
+      32 + 28 * fontScale + // the title under the card
+      12, // gap between the title and the tabs
   );
   const snapPoints = useMemo(
     () => [
@@ -147,7 +149,7 @@ export default function HomeScreen() {
   }, [viewLocation]);
 
   const handleRiderPress = useCallback(
-    (rider: Rider) => {
+    (rider: RiderProfile) => {
       setSelectedRider(rider.uid);
       // Collapse bottom sheet to make room for rider card
       bottomSheetRef.current?.snapToIndex(0);
@@ -167,7 +169,7 @@ export default function HomeScreen() {
   );
 
   const handleBookRider = useCallback(
-    (rider: Rider) => {
+    (rider: RiderProfile) => {
       clearSelectedRider();
       resetBooking();
       // Pre-select this rider

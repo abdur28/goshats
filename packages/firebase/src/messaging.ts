@@ -67,8 +67,25 @@ export function setupNotificationHandler(): void {
   });
 }
 
+/**
+ * Also reports the notification that opened the app from closed: that tap
+ * happens before anything is listening.
+ */
 export function addNotificationResponseListener(
   callback: (response: Notifications.NotificationResponse) => void
 ): Notifications.EventSubscription {
-  return Notifications.addNotificationResponseReceivedListener(callback);
+  const opened = Notifications.getLastNotificationResponse();
+  if (opened) {
+    Notifications.clearLastNotificationResponse();
+    callback(opened);
+  }
+  return Notifications.addNotificationResponseReceivedListener((response) => {
+    Notifications.clearLastNotificationResponse();
+    callback(response);
+  });
+}
+
+/** The number on the app icon. Pushes set it to 1; only the app can clear it. */
+export function setUnreadBadge(count: number): void {
+  Notifications.setBadgeCountAsync(count).catch(() => {});
 }

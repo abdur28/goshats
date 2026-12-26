@@ -1,8 +1,12 @@
 import { useAuthStore } from "@/store/auth-store";
-import { uploadProfilePhoto, signOutUser } from "@goshats/firebase";
+import { normalizePhone, phoneSchema } from "@goshats/types";
+import {
+  deleteMyAccount,
+  signOutDeletedAccount,
+  uploadProfilePhoto,
+} from "@goshats/firebase";
 import {
   updateRider,
-  deleteRider,
 } from "@goshats/firebase/src/firestore/riders";
 import { Avatar, Header, KeyboardAvoidingView } from "@goshats/ui";
 import * as ImagePicker from "expo-image-picker";
@@ -165,14 +169,19 @@ export default function PersonalInfoScreen() {
           onPress: async () => {
             if (!user) return;
             try {
-              await deleteRider(user.uid);
+              await deleteMyAccount();
             } catch (err: any) {
-              console.error("Delete account error:", err);
-              Alert.alert("Error", "Failed to delete account. Please try again.");
+              // "failed-precondition" carries the reason, written for people.
+              Alert.alert(
+                "Account not deleted",
+                err?.code === "functions/failed-precondition"
+                  ? err.message
+                  : "Something went wrong. Check your internet and try again.",
+              );
               return;
             }
             try {
-              await signOutUser();
+              await signOutDeletedAccount();
             } catch {}
             useAuthStore.getState().clearAuth();
             router.replace("/(auth)/welcome");
@@ -185,7 +194,9 @@ export default function PersonalInfoScreen() {
     const e: Record<string, string> = {};
     if (!form.surname.trim()) e.surname = "Surname is required";
     if (!form.otherName.trim()) e.otherName = "First name is required";
+    const phone = phoneSchema.safeParse(form.phone);
     if (!form.phone.trim()) e.phone = "Phone number is required";
+    else if (!phone.success) e.phone = phone.error.issues[0].message;
     setErrors(e);
     return Object.keys(e).length === 0;
   }, [form]);
@@ -194,17 +205,19 @@ export default function PersonalInfoScreen() {
     if (!validate() || !user) return;
     setSaving(true);
     try {
+      const phone = normalizePhone(form.phone);
       await updateRider(user.uid, {
         surname: form.surname.trim(),
         otherName: form.otherName.trim(),
-        phone: form.phone.trim(),
+        phone,
       });
+      setForm((p) => ({ ...p, phone }));
       if (riderProfile) {
         setRiderProfile({
           ...riderProfile,
           surname: form.surname.trim(),
           otherName: form.otherName.trim(),
-          phone: form.phone.trim(),
+          phone,
         });
       }
       setEditing(false);

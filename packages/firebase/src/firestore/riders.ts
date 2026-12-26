@@ -3,7 +3,6 @@ import {
   getDoc,
   setDoc,
   updateDoc,
-  deleteDoc,
   onSnapshot,
   query,
   collection,
@@ -15,19 +14,13 @@ import {
   GeoPoint,
   type Unsubscribe,
 } from "firebase/firestore";
-import { ref, listAll, deleteObject } from "firebase/storage";
-import {
-  deleteUser as deleteFirebaseAuthUser,
-  reauthenticateWithCredential,
-  type AuthCredential,
-} from "firebase/auth";
 import {
   geohashForLocation,
   geohashQueryBounds,
   distanceBetween,
 } from "geofire-common";
-import { db, storage, auth } from "../config";
-import type { Rider } from "@goshats/types";
+import { db } from "../config";
+import type { Rider, RiderProfile } from "@goshats/types";
 
 export async function getRider(uid: string): Promise<Rider | null> {
   const snap = await getDoc(doc(db, "riders", uid));
@@ -60,11 +53,26 @@ export async function updateRider(
   });
 }
 
+/** What customers may see of a rider. */
+export async function getRiderProfile(uid: string): Promise<RiderProfile | null> {
+  const snap = await getDoc(doc(db, "riderProfiles", uid));
+  return snap.exists() ? ({ ...snap.data(), uid: snap.id } as RiderProfile) : null;
+}
+
+export function listenToRiderProfile(
+  uid: string,
+  callback: (rider: RiderProfile | null) => void
+): Unsubscribe {
+  return onSnapshot(doc(db, "riderProfiles", uid), (snap) =>
+    callback(snap.exists() ? ({ ...snap.data(), uid: snap.id } as RiderProfile) : null)
+  );
+}
+
 export async function getNearbyRiders(
   latitude: number,
   longitude: number,
   radiusKm: number
-): Promise<Rider[]> {
+): Promise<RiderProfile[]> {
   const center: [number, number] = [latitude, longitude];
   const radiusM = radiusKm * 1000;
   const bounds = geohashQueryBounds(center, radiusM);
@@ -73,7 +81,7 @@ export async function getNearbyRiders(
     bounds.map((b) =>
       getDocs(
         query(
-          collection(db, "riders"),
+          collection(db, "riderProfiles"),
           where("isOnline", "==", true),
           where("isAvailable", "==", true),
           where("status", "==", "approved"),
@@ -85,9 +93,9 @@ export async function getNearbyRiders(
     )
   );
 
-  const riders = new Map<string, Rider>();
+  const riders = new Map<string, RiderProfile>();
   for (const d of snaps.flatMap((s) => s.docs)) {
-    const rider = { uid: d.id, ...d.data() } as Rider;
+    const rider = { uid: d.id, ...d.data() } as RiderProfile;
     if (!rider.currentLocation) continue;
     const { latitude: lat, longitude: lng } = rider.currentLocation;
     if (distanceBetween([lat, lng], center) <= radiusKm) riders.set(rider.uid, rider);
@@ -158,50 +166,6 @@ export async function setRiderOnline(
     ...(online && { lastSeenAt: serverTimestamp() }),
     updatedAt: serverTimestamp(),
   });
-}
-
-export async function deleteRider(uid: string): Promise<void> {
-  // Delete data FIRST (while still authenticated), auth account LAST
-  const subcollections = ["documents", "payoutDetails", "notifications"];
-  for (const sub of subcollections) {
-    const snap = await getDocs(collection(db, "riders", uid, sub));
-    if (!snap.empty) {
-      const batch = writeBatch(db);
-      snap.docs.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
-  }
-
-  for (const folder of [`profile-photos/${uid}`, `rider-documents/${uid}`]) {
-    try {
-      const folderRef = ref(storage, folder);
-      const list = await listAll(folderRef);
-      await Promise.all(list.items.map((item) => deleteObject(item)));
-    } catch {
-      // Folder doesn't exist or already deleted
-    }
-  }
-
-  await deleteDoc(doc(db, "riders", uid));
-
-  // Best-effort delete Firebase Auth account
-  try {
-    if (auth.currentUser?.uid === uid) {
-      await deleteFirebaseAuthUser(auth.currentUser);
-    }
-  } catch {
-    // Auth account deletion failed — data is already deleted
-  }
-}
-
-export async function reauthenticateAndDeleteRider(
-  uid: string,
-  credential: AuthCredential,
-): Promise<void> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("No authenticated user");
-  await reauthenticateWithCredential(currentUser, credential);
-  await deleteRider(uid);
 }
 
 export function listenToRider(

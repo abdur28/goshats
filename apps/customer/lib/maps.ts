@@ -11,6 +11,9 @@ export interface PlaceDetails {
   placeId: string;
   name: string;
   address: string;
+  /** Empty when Google does not say. */
+  city: string;
+  state: string;
   latitude: number;
   longitude: number;
 }
@@ -58,7 +61,7 @@ export async function getPlaceDetails(
 ): Promise<PlaceDetails | null> {
   const params = new URLSearchParams({
     place_id: placeId,
-    fields: "place_id,name,formatted_address,geometry",
+    fields: "place_id,name,formatted_address,geometry,types,address_components",
     key: GOOGLE_MAPS_API_KEY ?? "",
   });
 
@@ -69,10 +72,25 @@ export async function getPlaceDetails(
 
   if (data.status !== "OK" || !data.result) return null;
 
+  const { name, formatted_address: address, types = [] } = data.result;
+  // Google leaves a landmark's name out of its address ("Bala Sokoto Way" for
+  // Jabi Lake Mall), and the name is what a rider looks for.
+  const isStreet = ["street_address", "route", "premise", "subpremise"].some(
+    (t) => types.includes(t),
+  );
+  const needsName =
+    name && !isStreet && !address.toLowerCase().includes(name.toLowerCase());
+
+  const part = (type: string): string =>
+    data.result.address_components?.find((c: any) => c.types.includes(type))
+      ?.long_name ?? "";
+
   return {
     placeId: data.result.place_id,
-    name: data.result.name,
-    address: data.result.formatted_address,
+    name,
+    address: needsName ? `${name}, ${address}` : address,
+    city: part("locality") || part("administrative_area_level_2"),
+    state: part("administrative_area_level_1"),
     latitude: data.result.geometry.location.lat,
     longitude: data.result.geometry.location.lng,
   };
