@@ -46,7 +46,10 @@ export async function getPlaceSuggestions(
   );
   const data = await response.json();
 
-  if (data.status !== "OK") return [];
+  if (data.status === "ZERO_RESULTS") return [];
+  if (data.status !== "OK") {
+    throw new Error(`Place search failed: ${data.status}`);
+  }
 
   return data.predictions.map((p: any) => ({
     placeId: p.place_id,

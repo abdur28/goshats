@@ -104,7 +104,11 @@ export default function ReviewScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#F9FAFB" }} edges={["top"]}>
       <Header title="Rate delivery" onBack={() => router.back()} />
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
         <PostDeliveryPanel
           riderName={rider ? rider.otherName : "your rider"}
           paymentMethod={order.paymentMethod}

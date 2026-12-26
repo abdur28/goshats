@@ -1,5 +1,5 @@
 import { CloseCircle, Location } from "iconsax-react-native";
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Keyboard,
@@ -39,36 +39,58 @@ export default function PlacesAutocomplete({
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showResults, setShowResults] = useState(false);
+  const [notice, setNotice] = useState<"empty" | "failed" | null>(null);
+  // Goes up with every change, so a slow answer to older text is ignored.
+  const searchId = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentLocation = useLocationStore((s) => s.currentLocation);
 
+  const cancelSearch = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    searchId.current += 1;
+    setIsLoading(false);
+    setNotice(null);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      searchId.current += 1;
+    },
+    [],
+  );
+
   const searchPlaces = useCallback(
     (text: string) => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      cancelSearch();
+      const id = searchId.current;
 
-      if (text.length < 2) {
+      if (text.trim().length < 2) {
         setSuggestions([]);
         setShowResults(false);
         return;
       }
 
+      setIsLoading(true);
+      setShowResults(true);
       debounceRef.current = setTimeout(async () => {
-        setIsLoading(true);
+        const search = () =>
+          getPlaceSuggestions(text.trim(), currentLocation ?? undefined);
         try {
-          const results = await getPlaceSuggestions(
-            text,
-            currentLocation ?? undefined
-          );
+          // One quiet retry: a single dropped request is common on mobile data.
+          const results = await search().catch(search);
+          if (id !== searchId.current) return;
           setSuggestions(results);
-          setShowResults(results.length > 0);
+          setNotice(results.length > 0 ? null : "empty");
         } catch {
+          if (id !== searchId.current) return;
           setSuggestions([]);
-        } finally {
-          setIsLoading(false);
+          setNotice("failed");
         }
+        setIsLoading(false);
       }, 300);
     },
-    [currentLocation]
+    [cancelSearch, currentLocation]
   );
 
   const handleChangeText = useCallback(
@@ -82,6 +104,7 @@ export default function PlacesAutocomplete({
   const handleSelect = useCallback(
     async (suggestion: PlaceSuggestion) => {
       Keyboard.dismiss();
+      cancelSearch();
       setQuery(suggestion.mainText);
       setShowResults(false);
       setSuggestions([]);
@@ -97,15 +120,16 @@ export default function PlacesAutocomplete({
       }
       onPlaceSelected(details);
     },
-    [onPlaceSelected]
+    [cancelSearch, onPlaceSelected]
   );
 
   const handleClear = useCallback(() => {
+    cancelSearch();
     setQuery("");
     setSuggestions([]);
     setShowResults(false);
     onClear?.();
-  }, [onClear]);
+  }, [cancelSearch, onClear]);
 
   return (
     <View className={`relative ${containerClassName}`} style={{ zIndex: 1000 }}>
@@ -172,7 +196,27 @@ export default function PlacesAutocomplete({
             ))}
           </ScrollView>
 
-          {isLoading && (
+          {notice && (
+            <Pressable
+              onPress={() => searchPlaces(query)}
+              disabled={notice === "empty"}
+              accessibilityRole={notice === "failed" ? "button" : "text"}
+              className="px-4 py-4 items-center active:bg-gray-50"
+            >
+              <Text className="font-sans text-sm text-gray-500 text-center">
+                {notice === "empty"
+                  ? "No places found. Try another name or a nearby street."
+                  : "Search didn't work. Check your internet."}
+              </Text>
+              {notice === "failed" && (
+                <Text className="font-sans-semibold text-sm text-primary mt-1">
+                  Try again
+                </Text>
+              )}
+            </Pressable>
+          )}
+
+          {isLoading && suggestions.length === 0 && (
             <View className="py-3 items-center">
               <Text className="font-sans text-xs text-gray-400">
                 Searching...
